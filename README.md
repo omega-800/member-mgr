@@ -32,7 +32,7 @@ will be written to `./vip.db`
 
 ### auth
 
-Set `MEMBER_MGR_TOKEN=<your-token>` and `MEMBER_MGR_USE_TOKEN=yes` to use Bearer Auth.
+Set `MEMBER_MGR_TOKEN=<your-token>` and `MEMBER_MGR_USE_TOKEN=true` to use Bearer Auth.
 
 ```sh
 curl http://localhost:1234/submit \
@@ -43,7 +43,7 @@ curl http://localhost:1234/submit \
 
 ### altcha
 
-Set `MEMBER_MGR_ALTCHA_HMAC_SECRET` and `MEMBER_MGR_ALTCHA_HMAC_KEY_SECRET` to use altcha PoW. Set the altcha token in the `altchaToken` field.
+Set `MEMBER_MGR_HMAC_SECRET` and `MEMBER_MGR_HMAC_KEY_SECRET` to use altcha PoW. Set the altcha token in the `altchaToken` field.
 
 ```sh
 curl http://localhost:1234/challenge 
@@ -57,12 +57,34 @@ curl http://localhost:1234/submit \
 
 With the `mail` feature, a mail is sent to the `email` field of every submission. Sending is best-effort: if it fails, the member is still saved and the error is logged.
 
-Configure through `MAIL_CFG_<NAME>` env vars. `<NAME>` is either `default` or a sqlite db name (lowercased) to override the default config for submissions written to that db. The value is a `;`-separated list of `key=value` pairs.
+Mail configs live under the `mail_configs` key. Each sub-key is either `default` or a sqlite db name (lowercased) to override the default config for submissions written to that db.
 
-Note: shells cannot set env vars whose names contain `.` or other special characters, so for db names like `members.db` set the var in a `.env` file (see the `dotenvy` feature), a service manager, or docker's `-e`.
+Note: for db names like `members.db`, the `.` may not be settable as an env var name in some shells, so set it in a `.env` file (see the `dotenvy` feature), a service manager, or docker's `-e`.
+
+### from the environment
+
+Nested keys use `__` as the separator:
 
 ```sh
-MAIL_CFG_DEFAULT='from=you@example.com;subject=Welcome {{name}};body_path=./welcome.txt;smtp_username=you@example.com;smtp_password=<app-password>'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM='you@example.com'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SUBJECT='Welcome {{name}}'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__BODY_PATH='./welcome.txt'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_USERNAME='you@example.com'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_PASSWORD='<app-password>'
+```
+
+### from a config file
+
+With a file-format feature enabled (e.g. `yaml`), the same thing can be written in a file referenced by `MEMBER_MGR_CONFIG`:
+
+```yaml
+mail_configs:
+  default:
+    from: you@example.com
+    subject: "Welcome {{name}}"
+    body_path: ./welcome.txt
+    smtp_username: you@example.com
+    smtp_password: "<app-password>"
 ```
 
 | key             | description                                        | default        |
@@ -86,25 +108,43 @@ MAIL_CFG_DEFAULT='from=you@example.com;subject=Welcome {{name}};body_path=./welc
 Setting `additional_receiver`, `additional_subject`, and `additional_body_path` together adds a second mail that is always sent to the same fixed recipient (e.g. an administrative notification), using the same sender and SMTP settings as the primary mail:
 
 ```sh
-MAIL_CFG_DEFAULT='from=you@example.com;subject=Welcome {{name}};body_path=./welcome.txt;additional_receiver=admin@example.com;additional_subject=New member: {{name}};additional_body_path=./admin.txt'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_RECEIVER='admin@example.com'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_SUBJECT='New member: {{name}}'
+MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_BODY_PATH='./admin.txt'
 ```
 
 ## config
 
-Configurable through env vars:
+Configuration is read through the `config` crate from (in order of increasing priority): defaults → optional config file → `MEMBER_MGR_*` environment variables.
+
+The default build reads environment variables only. To read a config file, enable the corresponding format feature (`yaml`, `json`, `json5`, `toml`, `ini`, or `ron`) and point `MEMBER_MGR_CONFIG` at the file.
 
 ```sh
-MEMBER_MGR_TOKEN        # Bearer auth token                   default: very-secret-token
-MEMBER_MGR_USE_TOKEN    # If Bearer auth should be used       default: no
-MEMBER_MGR_ADDR         # Address to listen on                default: 0.0.0.0:1234
-MEMBER_MGR_DEFAULT_DB   # DB name if not provided in request  default: members.db
-MEMBER_MGR_LOG          # Set log level to info or err        default: info
-MEMBER_MGR_CREATE_DB    # If members table should be created  default: yes
+MEMBER_MGR_CONFIG        # path to a config file (format enabled via a feature flag)
+MEMBER_MGR_TOKEN         # Bearer auth token                         default: very-secret-token
+MEMBER_MGR_USE_TOKEN     # whether to require Bearer auth (bool)     default: false
+MEMBER_MGR_ADDR          # address to listen on                      default: 0.0.0.0:1234
+MEMBER_MGR_DEFAULT_DB    # DB name if not provided in request        default: members.db
+MEMBER_MGR_LOG           # log info messages (bool)                  default: true
+MEMBER_MGR_CREATE_DB     # whether to create the members table (bool) default: true
 
-MEMBER_MGR_ALTCHA_HMAC_SECRET
-MEMBER_MGR_ALTCHA_HMAC_KEY_SECRET
+MEMBER_MGR_HMAC_SECRET
+MEMBER_MGR_HMAC_KEY_SECRET
 
-MAIL_CFG_DEFAULT        # mail config, see above
+MEMBER_MGR_MAIL_CONFIGS__<NAME>__<KEY>  # mail config, see above
+```
+
+Equivalent example config file (yaml):
+
+```yaml
+token: very-secret-token
+use_token: false
+addr: 0.0.0.0:1234
+db: members.db
+log_info: true
+create_db: true
+hmac_secret: ...
+hmac_key_secret: ...
 ```
 
 ## nix
@@ -149,3 +189,4 @@ docker run --rm \
 - altcha
 - mail
 - dotenvy
+- yaml / json / json5 / toml / ini / ron (config file formats)

@@ -1,12 +1,15 @@
 //! Sends plain-text mails for submissions containing an `email` field.
 //!
-//! Mailing is configured via `MAIL_CFG_<NAME>` environment variables, where `<NAME>`
-//! is either `default` or a lowercased sqlite database name to override the default
-//! for submissions written to that database. The value is a `;`-separated list of
-//! `key=value` pairs, e.g.:
+//! Mailing is configured through the [`config`] crate under the
+//! `mail_configs` key, where each sub-key is either `default` or a lowercased
+//! sqlite database name to override the default for submissions written to
+//! that database. With environment variables, nested values use `__` as the
+//! separator, e.g.:
 //!
 //! ```sh
-//! MAIL_CFG_DEFAULT='from=you@example.com;subject=Welcome {{name}};body_path=./welcome.txt'
+//! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM='you@example.com'
+//! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SUBJECT='Welcome {{name}}'
+//! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__BODY_PATH='./welcome.txt'
 //! ```
 //!
 //! Valid keys: `from` (required), `from_name`, `subject` (required), `body_path`
@@ -25,10 +28,13 @@ use lettre::{
     message::{Mailbox, header::ContentType},
     transport::smtp::authentication::Credentials,
 };
+use serde::Deserialize;
 
 use crate::Config;
 
-/// Parsed configuration of one `MAIL_CFG_*` environment variable.
+/// Configuration of one named mail setup, deserialized from the `mail_configs` map.
+#[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct MailConfig {
     from: String,
     from_name: Option<String>,
@@ -43,70 +49,54 @@ pub struct MailConfig {
     additional_body_path: Option<String>,
 }
 
+impl Default for MailConfig {
+    fn default() -> Self {
+        Self {
+            from: String::new(),
+            from_name: None,
+            subject: String::new(),
+            body_path: String::new(),
+            smtp_host: "smtp.gmail.com".to_string(),
+            smtp_port: None,
+            smtp_username: None,
+            smtp_password: None,
+            additional_receiver: None,
+            additional_subject: None,
+            additional_body_path: None,
+        }
+    }
+}
+
 impl MailConfig {
-    /// Parses a `MAIL_CFG_*` value: a `;`-separated list of `key=value` pairs.
+    /// Validates the deserialized config.
     ///
     /// # Errors
     ///
-    /// Fails if a field is not `key=value`, `smtp_port` is not a valid port,
-    /// `smtp_username`/`smtp_password` are set without each other, the
-    /// `additional_*` fields are only partially set, or a required field
-    /// (`from`, `subject`, `body_path`) is missing.
-    pub fn parse(value: &str) -> Result<Self, String> {
-        let fields: HashMap<String, String> = value
-            .split(';')
-            .filter(|part| !part.trim().is_empty())
-            .map(|part| {
-                let (key, val) = part
-                    .split_once('=')
-                    .ok_or_else(|| format!("invalid field '{part}', expected key=value"))?;
-                Ok((key.trim().to_owned(), val.trim().to_owned()))
-            })
-            .collect::<Result<_, String>>()?;
-
-        let get = |name: &str| fields.get(name).map(String::as_str).filter(|v| !v.is_empty());
-
-        let from = get("from").ok_or("missing 'from'")?.to_owned();
-        let from_name = get("from_name").map(str::to_owned);
-        let subject = get("subject").ok_or("missing 'subject'")?.to_owned();
-        let body_path = get("body_path").ok_or("missing 'body_path'")?.to_owned();
-        let smtp_host = get("smtp_host").unwrap_or("smtp.gmail.com").to_owned();
-        let smtp_port = match get("smtp_port") {
-            None => None,
-            Some(port) => Some(port.parse::<u16>().map_err(|_| format!("invalid smtp_port '{port}'"))?),
-        };
-        let smtp_username = get("smtp_username").map(str::to_owned);
-        let smtp_password = get("smtp_password").map(str::to_owned);
-        let additional_receiver = get("additional_receiver").map(str::to_owned);
-        let additional_subject = get("additional_subject").map(str::to_owned);
-        let additional_body_path = get("additional_body_path").map(str::to_owned);
-
-        if smtp_username.is_some() != smtp_password.is_some() {
+    /// Fails if a required field (`from`, `subject`, `body_path`) is missing,
+    /// `smtp_port` is not a valid port, `smtp_username`/`smtp_password` are set
+    /// without each other, or the `additional_*` fields are only partially set.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.from.is_empty() {
+            return Err("missing 'from'".to_string());
+        }
+        if self.subject.is_empty() {
+            return Err("missing 'subject'".to_string());
+        }
+        if self.body_path.is_empty() {
+            return Err("missing 'body_path'".to_string());
+        }
+        if self.smtp_username.is_some() != self.smtp_password.is_some() {
             return Err("smtp_username and smtp_password must be set together".to_string());
         }
-
-        if additional_receiver.is_some() != additional_subject.is_some()
-            || additional_receiver.is_some() != additional_body_path.is_some()
+        if self.additional_receiver.is_some() != self.additional_subject.is_some()
+            || self.additional_receiver.is_some() != self.additional_body_path.is_some()
         {
             return Err(
                 "additional_receiver, additional_subject and additional_body_path must be set together"
                     .to_string(),
             );
         }
-
-        Ok(Self {
-            from,
-            from_name,
-            subject,
-            body_path,
-            smtp_host,
-            smtp_port,
-            smtp_username,
-            smtp_password,
-            additional_receiver,
-            additional_subject,
-            additional_body_path,
-        })
+        Ok(())
     }
 }
 

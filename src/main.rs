@@ -7,10 +7,8 @@
 use std::{collections::HashMap, error::Error};
 
 use rusqlite::{Connection, params_from_iter};
+use serde::Deserialize;
 use tiny_http::{Request, Response, Server, StatusCode};
-
-#[cfg(feature = "mail")]
-use crate::mail::MailConfig;
 
 #[cfg(feature = "altcha")]
 mod altcha;
@@ -18,8 +16,19 @@ mod altcha;
 #[cfg(feature = "mail")]
 mod mail;
 
-/// Server configuration, read from `MEMBER_MGR_*` (and, with the `mail` feature,
-/// `MAIL_CFG_*`) environment variables.
+#[cfg(feature = "mail")]
+use crate::mail::MailConfig;
+
+/// Server configuration.
+///
+/// Values are loaded through the [`config`] crate from the `MEMBER_MGR_*`
+/// environment variables (with `MEMBER_MGR_CONFIG` pointing at an optional
+/// config file when a file-format feature such as `yaml` or `toml` is enabled),
+/// falling back to the defaults in [`Default`]. Nested values (e.g. the
+/// per-database mail configs) use `__` as the separator, e.g.
+/// `MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM`.
+#[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct Config {
     token: String,
     use_token: bool,
@@ -32,53 +41,85 @@ pub struct Config {
     #[cfg(feature = "altcha")]
     hmac_key_secret: String,
     #[cfg(feature = "mail")]
-    mail_configs: HashMap<String, MailConfig>
+    mail_configs: HashMap<String, MailConfig>,
 }
 
 impl Config {
-    /// Builds the configuration from the environment.
+    /// Builds the configuration by layering a config file (if enabled and
+    /// `MEMBER_MGR_CONFIG` is set) under the `MEMBER_MGR_*` environment
+    /// variables over the defaults.
     ///
-    /// Missing optional vars fall back to their defaults. Missing required
-    /// feature-specific secrets (Altcha HMAC secrets) panic.
+    /// Missing required feature-specific secrets (Altcha HMAC secrets) panic.
     pub fn new() -> Self {
-        use std::env::var;
-        Self {
-            token: var("MEMBER_MGR_TOKEN").unwrap_or_else(|_| "very-secret-token".to_string()),
-            use_token: var("MEMBER_MGR_USE_TOKEN").unwrap_or_else(|_| "no".to_string()) == "yes",
-            addr: var("MEMBER_MGR_ADDR").unwrap_or_else(|_| "0.0.0.0:1234".to_string()),
-            db: var("MEMBER_MGR_DEFAULT_DB").unwrap_or_else(|_| "members.db".to_string()),
-            log_info: std::env::var("MEMBER_MGR_LOG").unwrap_or_else(|_| "info".to_string())
-                == "info",
-            create_db: std::env::var("MEMBER_MGR_CREATE_DB").unwrap_or_else(|_| "yes".to_string())
-                == "yes",
+        let mut builder = config::Config::builder();
 
-            #[cfg(feature = "altcha")]
-            hmac_secret: std::env::var("MEMBER_MGR_ALTCHA_HMAC_SECRET")
-                .expect("MEMBER_MGR_ALTCHA_HMAC_SECRET must be set"),
-            #[cfg(feature = "altcha")]
-            hmac_key_secret: std::env::var("MEMBER_MGR_ALTCHA_HMAC_KEY_SECRET")
-                .expect("MEMBER_MGR_ALTCHA_HMAC_KEY_SECRET must be set"),
-
-            #[cfg(feature = "mail")]
-            mail_configs: std::env::vars()
-                .filter_map(|(key, value)| {
-                    let name = key.strip_prefix("MAIL_CFG_")?.to_lowercase();
-                    match MailConfig::parse(&value) {
-                        Ok(config) => Some((name, config)),
-                        Err(err) => {
-                            eprintln!("[WARN!] ignoring MAIL_CFG_{name}: {err}");
-                            None
-                        }
-                    }
-                })
-                .collect(),
+        #[cfg(any(
+            feature = "yaml",
+            feature = "json",
+            feature = "json5",
+            feature = "toml",
+            feature = "ini",
+            feature = "ron",
+        ))]
+        {
+            if let Ok(path) = std::env::var("MEMBER_MGR_CONFIG") {
+                builder = builder.add_source(config::File::with_name(&path));
+            }
         }
+
+        builder = builder.add_source(
+            config::Environment::with_prefix("MEMBER_MGR")
+                .prefix_separator("_")
+                .separator("__"),
+        );
+
+        let config: Self = builder.build().unwrap().try_deserialize().unwrap();
+
+        #[cfg(feature = "altcha")]
+        {
+            assert!(
+                !config.hmac_secret.is_empty(),
+                "MEMBER_MGR_ALTCHA_HMAC_SECRET must be set"
+            );
+            assert!(
+                !config.hmac_key_secret.is_empty(),
+                "MEMBER_MGR_ALTCHA_HMAC_KEY_SECRET must be set"
+            );
+        }
+
+        #[cfg(feature = "mail")]
+        let config = {
+            let mut config = config;
+            config.mail_configs.retain(|name, mail| match mail.validate() {
+                Ok(()) => true,
+                Err(err) => {
+                    eprintln!("[WARN!] ignoring mail config {name}: {err}");
+                    false
+                }
+            });
+            config
+        };
+
+        config
     }
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self::new()
+        Self {
+            token: "very-secret-token".to_string(),
+            use_token: false,
+            addr: "0.0.0.0:1234".to_string(),
+            db: "members.db".to_string(),
+            log_info: true,
+            create_db: true,
+            #[cfg(feature = "altcha")]
+            hmac_secret: String::new(),
+            #[cfg(feature = "altcha")]
+            hmac_key_secret: String::new(),
+            #[cfg(feature = "mail")]
+            mail_configs: HashMap::new(),
+        }
     }
 }
 
