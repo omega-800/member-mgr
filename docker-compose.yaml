@@ -1,9 +1,6 @@
 services:
   member-mgr:
-    image: member-mgr
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/omega-800/member-mgr:latest
     volumes: 
       - ./data:/data
     networks:
