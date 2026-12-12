@@ -13,7 +13,9 @@ curl http://localhost:1234/submit \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data "name=igrok&email=dead@moon.com"
 ```
+
 Will be executed as
+
 ```sql
 INSERT INTO members (name, email) VALUES ('igrok', 'dead@moon.com');
 ```
@@ -23,11 +25,13 @@ INSERT INTO members (name, email) VALUES ('igrok', 'dead@moon.com');
 If you provide `db_name` as a key, that will be used as the sqlite path.
 
 E.g.
+
 ```sh
 curl http://localhost:1234/submit \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data "db_name=vip.db&name=igrok&email=dead@moon.com"
 ```
+
 will be written to `./vip.db`
 
 ### auth
@@ -43,14 +47,43 @@ curl http://localhost:1234/submit \
 
 ### altcha
 
-Set `MEMBER_MGR_HMAC_SECRET` and `MEMBER_MGR_HMAC_KEY_SECRET` to use altcha PoW. Set the altcha token in the `altchaToken` field.
+Set `MEMBER_MGR_ALTCHA_CONFIG__HMAC_KEY_SECRET`, `MEMBER_MGR_ALTCHA_CONFIG__HMAC_SECRET` and `MEMBER_MGR_ALTCHA_CONFIG__USE_ALTCHA=true` to use altcha PoW. Set the altcha token in the `altchaToken` field.
 
 ```sh
-curl http://localhost:1234/challenge 
+curl http://localhost:1234/challenge
 # solve your challenge
 curl http://localhost:1234/submit \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data "altchaToken=<your-token>&name=igrok&email=dead@moon.com"
+```
+
+html example:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <script
+      async
+      defer
+      src="https://cdn.jsdelivr.net/gh/altcha-org/altcha/dist/main/altcha.min.js"
+      type="module"
+    ></script>
+  </head>
+  <body>
+    <form id="signup-form" method="POST" action="http://localhost:6969/submit">
+      <input type="email" name="email" />
+      <input type="text" name="first_name" />
+      <input type="text" name="last_name" />
+      <altcha-widget
+        challenge="http://localhost:6969/challenge"
+        name="altchaToken"
+      ></altcha-widget>
+      <button type="submit">Sign up</button>
+      <p id="signup-form-status"></p>
+    </form>
+  </body>
+</html>
 ```
 
 ## mail
@@ -87,19 +120,19 @@ mail_configs:
     smtp_password: "<app-password>"
 ```
 
-| key             | description                                        | default        |
-| --------------- | -------------------------------------------------- | -------------- |
-| `from`          | sender address (required)                          |                |
-| `from_name`     | sender display name                                |                |
-| `subject`       | subject line (required)                            |                |
-| `body_path`     | path to the mail body file (required)              |                |
-| `smtp_host`     | SMTP host                                          | smtp.gmail.com |
-| `smtp_port`     | SMTP port                                          | 465            |
-| `smtp_username`       | SMTP username, set together with `smtp_password`       |                |
-| `smtp_password`       | SMTP password, set together with `smtp_username`       |                |
-| `additional_receiver` | fixed recipient of an additional mail, set together with `additional_subject` and `additional_body_path` |                |
-| `additional_subject`  | subject line of the additional mail                    |                |
-| `additional_body_path`| path to the additional mail's body file                |                |
+| key                    | description                                                                                              | default        |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- | -------------- |
+| `from`                 | sender address (required)                                                                                |                |
+| `from_name`            | sender display name                                                                                      |                |
+| `subject`              | subject line (required)                                                                                  |                |
+| `body_path`            | path to the mail body file (required)                                                                    |                |
+| `smtp_host`            | SMTP host                                                                                                | smtp.gmail.com |
+| `smtp_port`            | SMTP port                                                                                                | 465            |
+| `smtp_username`        | SMTP username, set together with `smtp_password`                                                         |                |
+| `smtp_password`        | SMTP password, set together with `smtp_username`                                                         |                |
+| `additional_receiver`  | fixed recipient of an additional mail, set together with `additional_subject` and `additional_body_path` |                |
+| `additional_subject`   | subject line of the additional mail                                                                      |                |
+| `additional_body_path` | path to the additional mail's body file                                                                  |                |
 
 `subject` and the body file support `{{placeholder}}` substitution with the submitted fields, e.g. `{{name}}` or `{{email}}`.
 
@@ -115,46 +148,22 @@ MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_BODY_PATH='./admin.txt'
 
 ## config
 
-Configuration is read through the `config` crate from (in order of increasing priority): defaults → optional config file → `MEMBER_MGR_*` environment variables.
+Configuration is read through the `config` crate from (in order of increasing priority): defaults -> optional config file -> `MEMBER_MGR_*` environment variables.
 
 The default build reads environment variables only. To read a config file, enable the corresponding format feature (`yaml`, `json`, `json5`, `toml`, `ini`, or `ron`) and point `MEMBER_MGR_CONFIG` at the file.
 
-```sh
-MEMBER_MGR_CONFIG        # path to a config file (format enabled via a feature flag)
-MEMBER_MGR_TOKEN         # Bearer auth token                         default: very-secret-token
-MEMBER_MGR_USE_TOKEN     # whether to require Bearer auth (bool)     default: false
-MEMBER_MGR_ADDR          # address to listen on                      default: 0.0.0.0:1234
-MEMBER_MGR_DEFAULT_DB    # DB name if not provided in request        default: members.db
-MEMBER_MGR_LOG           # log info messages (bool)                  default: true
-MEMBER_MGR_CREATE_DB     # whether to create the members table (bool) default: true
-
-MEMBER_MGR_HMAC_SECRET
-MEMBER_MGR_HMAC_KEY_SECRET
-
-MEMBER_MGR_MAIL_CONFIGS__<NAME>__<KEY>  # mail config, see above
-```
-
-Equivalent example config file (yaml):
-
-```yaml
-token: very-secret-token
-use_token: false
-addr: 0.0.0.0:1234
-db: members.db
-log_info: true
-create_db: true
-hmac_secret: ...
-hmac_key_secret: ...
-```
+The full config scheme can be found in the `docker-compose.yaml` file.
 
 ## nix
 
 Run:
+
 ```sh
 nix run github:omega-800/member-mgr
 ```
 
 Inside flake:
+
 ```nix
 {
   inputs = {
@@ -176,6 +185,7 @@ docker build -t member-mgr .
 ```
 
 Run:
+
 ```sh
 docker run --rm \
   -p 1234:1234 \
