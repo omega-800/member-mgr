@@ -21,7 +21,7 @@ lettre = { version = "0.11.23", default-features = false, optional = true, featu
 dotenvy = { version = "0.15", optional = true }
 
 [features]
-default = ["altcha", "mail"]
+default = ["altcha", "mail", "yaml"]
 altcha = ["dep:altcha", "dep:rand", "dep:serde_json", "dep:base64"]
 mail = ["dep:lettre"]
 dotenvy = ["dep:dotenvy"]

@@ -69,7 +69,7 @@
         {
           default = pkgs.rustPlatform.buildRustPackage {
             inherit pname;
-            version = "1.0.0";
+            version = "0.1.0";
             src = fs.toSource {
               inherit root;
               fileset = fs.intersection (fs.gitTracked root) (
