@@ -1,0 +1,38 @@
+services:
+  member-mgr:
+    image: member-mgr
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes: 
+      - ./data:/data
+    networks:
+      - member-mgr
+    ports:
+      - "8000:1234"
+    environment:
+      MEMBER_MGR_TOKEN: supersecret
+      MEMBER_MGR_USE_TOKEN: true
+      MEMBER_MGR_ADDR: 0.0.0.0:1234
+      MEMBER_MGR_DB: /data/members.db
+      MEMBER_MGR_CREATE_DB: true
+      MEMBER_MGR_LOG_INFO: true
+      MEMBER_MGR_ALTCHA_CONFIG__USE_ALTCHA: false
+      MEMBER_MGR_ALTCHA_CONFIG__HMAC_SECRET: supersecret
+      MEMBER_MGR_ALTCHA_CONFIG__HMAC_KEY_SECRET: supersecret
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM: you@example.com
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM_NAME: igrok
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SUBJECT: "Welcome {{name}}"
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__BODY_PATH: /data/welcome.txt
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_HOST: localhost
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_PORT: 465
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_USERNAME: igrok
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_PASSWORD: supersecret
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_RECEIVER: omega@igrok.net
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_SUBJECT: "New signup from {{name}}"
+      MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_BODY_PATH: /data/self.txt
+    restart: unless-stopped
+
+networks:
+  member-mgr:
+    name: member-mgr

@@ -50,7 +50,9 @@
             rust-analyzer
             openssl
             pkg-config
-            sqlite
+            (pkgs.writeShellScriptBin "sqlite" ''
+              ${pkgs.lib.getExe pkgs.rlwrap} ${pkgs.lib.getExe pkgs.sqlite} "$@"
+            '')
           ];
           env = {
             RUST_BACKTRACE = "full";

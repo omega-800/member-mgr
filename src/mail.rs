@@ -13,8 +13,8 @@
 //! ```
 //!
 //! Valid keys: `from` (required), `from_name`, `subject` (required), `body_path`
-//! (required), `smtp_host` (default `smtp.gmail.com`), `smtp_port` (default 465;
-//! 587 selects STARTTLS), `smtp_username` and `smtp_password` (must be set together).
+//! (required), `smtp_host`, `smtp_port`, `smtp_username` and `smtp_password`
+//! (must be set together).
 //!
 //! Optionally, `additional_receiver`, `additional_subject` and
 //! `additional_body_path` (must be set together) add a second mail that is always
@@ -56,7 +56,7 @@ impl Default for MailConfig {
             from_name: None,
             subject: String::new(),
             body_path: String::new(),
-            smtp_host: "smtp.gmail.com".to_string(),
+            smtp_host: "asmtp.mail.hostpoint.ch".to_string(),
             smtp_port: None,
             smtp_username: None,
             smtp_password: None,
@@ -116,7 +116,9 @@ fn build_mailer(mail_config: &MailConfig) -> Result<SmtpTransport, Box<dyn Error
     if let Some(port) = mail_config.smtp_port {
         mailer = mailer.port(port);
     }
-    if let (Some(username), Some(password)) = (&mail_config.smtp_username, &mail_config.smtp_password) {
+    if let (Some(username), Some(password)) =
+        (&mail_config.smtp_username, &mail_config.smtp_password)
+    {
         mailer = mailer.credentials(Credentials::new(username.clone(), password.clone()));
     }
     Ok(mailer.build())
@@ -130,7 +132,10 @@ fn build_email(
     body: &str,
 ) -> Result<Message, Box<dyn Error>> {
     Ok(Message::builder()
-        .from(Mailbox::new(mail_config.from_name.clone(), mail_config.from.parse()?))
+        .from(Mailbox::new(
+            mail_config.from_name.clone(),
+            mail_config.from.parse()?,
+        ))
         .to(Mailbox::new(to_name.map(str::to_owned), to.parse()?))
         .subject(subject)
         .header(ContentType::TEXT_PLAIN)
@@ -172,7 +177,6 @@ fn send_one(
 /// cannot be sent over SMTP. Both mails are attempted even if one of them fails.
 pub fn send_mail(
     config: &Config,
-    to_name: &str,
     to: &str,
     db: &str,
     data: &HashMap<String, String>,
@@ -181,19 +185,22 @@ pub fn send_mail(
         .mail_configs
         .get(&db.to_lowercase())
         .or_else(|| config.mail_configs.get("default"))
-        .ok_or_else(|| format!("no mail config found for db {db}"))?;
+        .ok_or_else(|| format!("no mail config found for db {db} or for default"))?;
 
     let mailer = build_mailer(mail_config)?;
+
+    let to_name = data.get("name").cloned().unwrap_or_default();
 
     let primary = send_one(
         &mailer,
         mail_config,
-        (!to_name.is_empty()).then_some(to_name),
+        (!to_name.is_empty()).then_some(&to_name),
         to,
         &mail_config.subject,
         &mail_config.body_path,
         data,
     );
+    log_info!(config, "sent mail to {to}");
 
     let additional = match (
         &mail_config.additional_receiver,
@@ -201,11 +208,22 @@ pub fn send_mail(
         &mail_config.additional_body_path,
     ) {
         (Some(receiver), Some(subject), Some(body_path)) => {
-            send_one(&mailer, mail_config, None, receiver, subject, body_path, data)
+            let res = send_one(
+                &mailer,
+                mail_config,
+                None,
+                receiver,
+                subject,
+                body_path,
+                data,
+            );
+            if let Ok(()) = res {
+                log_info!(config, "sent additional mail to {receiver}");
+            }
+            res
         }
         _ => Ok(()),
     };
 
     primary.and(additional)
 }
-

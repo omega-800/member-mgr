@@ -1,13 +1,13 @@
 result
 .direnv
 .pre-commit-config.yaml
+data
 members.db
 
 debug
 target
 **/*.rs.bk
 **/mutants.out*/
-
 
 # Added by cargo
 

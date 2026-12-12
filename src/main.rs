@@ -7,8 +7,11 @@
 use std::{collections::HashMap, error::Error};
 
 use rusqlite::{Connection, params_from_iter};
-use serde::Deserialize;
 use tiny_http::{Request, Response, Server, StatusCode};
+
+#[macro_use]
+mod config;
+use crate::config::{Config, SubmitErr};
 
 #[cfg(feature = "altcha")]
 mod altcha;
@@ -16,163 +19,38 @@ mod altcha;
 #[cfg(feature = "mail")]
 mod mail;
 
-#[cfg(feature = "mail")]
-use crate::mail::MailConfig;
-
-/// Server configuration.
-///
-/// Values are loaded through the [`config`] crate from the `MEMBER_MGR_*`
-/// environment variables (with `MEMBER_MGR_CONFIG` pointing at an optional
-/// config file when a file-format feature such as `yaml` or `toml` is enabled),
-/// falling back to the defaults in [`Default`]. Nested values (e.g. the
-/// per-database mail configs) use `__` as the separator, e.g.
-/// `MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM`.
-#[derive(Debug, Deserialize)]
-#[serde(default)]
-pub struct Config {
-    token: String,
-    use_token: bool,
-    addr: String,
-    db: String,
-    log_info: bool,
-    create_db: bool,
-    #[cfg(feature = "altcha")]
-    hmac_secret: String,
-    #[cfg(feature = "altcha")]
-    hmac_key_secret: String,
-    #[cfg(feature = "mail")]
-    mail_configs: HashMap<String, MailConfig>,
-}
-
-impl Config {
-    /// Builds the configuration by layering a config file (if enabled and
-    /// `MEMBER_MGR_CONFIG` is set) under the `MEMBER_MGR_*` environment
-    /// variables over the defaults.
-    ///
-    /// Missing required feature-specific secrets (Altcha HMAC secrets) panic.
-    pub fn new() -> Self {
-        let mut builder = config::Config::builder();
-
-        #[cfg(any(
-            feature = "yaml",
-            feature = "json",
-            feature = "json5",
-            feature = "toml",
-            feature = "ini",
-            feature = "ron",
-        ))]
-        {
-            if let Ok(path) = std::env::var("MEMBER_MGR_CONFIG") {
-                builder = builder.add_source(config::File::with_name(&path));
-            }
-        }
-
-        builder = builder.add_source(
-            config::Environment::with_prefix("MEMBER_MGR")
-                .prefix_separator("_")
-                .separator("__"),
-        );
-
-        let config: Self = builder.build().unwrap().try_deserialize().unwrap();
-
-        #[cfg(feature = "altcha")]
-        {
-            assert!(
-                !config.hmac_secret.is_empty(),
-                "MEMBER_MGR_ALTCHA_HMAC_SECRET must be set"
-            );
-            assert!(
-                !config.hmac_key_secret.is_empty(),
-                "MEMBER_MGR_ALTCHA_HMAC_KEY_SECRET must be set"
-            );
-        }
-
-        #[cfg(feature = "mail")]
-        let config = {
-            let mut config = config;
-            config.mail_configs.retain(|name, mail| match mail.validate() {
-                Ok(()) => true,
-                Err(err) => {
-                    eprintln!("[WARN!] ignoring mail config {name}: {err}");
-                    false
-                }
-            });
-            config
-        };
-
-        config
-    }
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            token: "very-secret-token".to_string(),
-            use_token: false,
-            addr: "0.0.0.0:1234".to_string(),
-            db: "members.db".to_string(),
-            log_info: true,
-            create_db: true,
-            #[cfg(feature = "altcha")]
-            hmac_secret: String::new(),
-            #[cfg(feature = "altcha")]
-            hmac_key_secret: String::new(),
-            #[cfg(feature = "mail")]
-            mail_configs: HashMap::new(),
-        }
-    }
-}
-
 fn main() {
     #[cfg(feature = "dotenvy")]
     dotenvy::dotenv().ok();
 
     let config = Config::new();
 
-    let server = Server::http(&config.addr).unwrap();
+    log_info!(config, "Listening on {}", config.addr);
+    #[cfg(feature = "altcha")]
+    log_info!(config, "Using altcha: {}", config.altcha_config.use_altcha);
+    log_info!(config, "Using token: {}", config.use_token);
 
-    if config.log_info {
-        println!("[INFO] Listening on {}", config.addr);
-    }
+    let server = Server::http(&config.addr).unwrap();
 
     loop {
         let request = match server.recv() {
             Ok(request) => request,
             Err(e) => {
-                eprintln!("[ERR!] recv: {e}");
+                log_err!("recv: {e}");
                 continue;
             }
         };
 
         if let Err(e) = handle_request(request, &config) {
-            eprintln!("[ERR!] request: {e}");
+            log_err!("request: {e}");
         };
     }
 }
 
-/// An error carrying an HTTP status code, an internal log message, and a
-/// client-facing message.
-#[derive(Debug)]
-pub struct SubmitErr(u16, String, String);
-
-impl SubmitErr {
-    /// Creates a new error with the given HTTP status code, internal log
-    /// message, and client-facing message.
-    pub fn new(code: u16, internal_message: impl Into<String>, message: impl Into<String>) -> Self {
-        Self(code, internal_message.into(), message.into())
-    }
-}
-
-impl std::fmt::Display for SubmitErr {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}", self.1)
-    }
-}
-
-impl Error for SubmitErr {}
-
 /// Routes a single request to `/challenge` (with the `altcha` feature) or `/submit`.
 fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn Error>> {
+    log_info!(config, "request: {request:?}");
+
     let authorized = !config.use_token
         || request
             .headers()
@@ -202,7 +80,9 @@ fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn E
     match path.as_str() {
         #[cfg(feature = "altcha")]
         "/challenge" => {
-            crate::altcha::get_challenge(request, config)?;
+            if config.altcha_config.use_altcha {
+                crate::altcha::get_challenge(request, config)?;
+            }
             Ok(())
         }
         "/submit" => {
@@ -222,35 +102,29 @@ fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn E
                 }
             };
 
-            if config.log_info {
-                println!("[INFO] received: {fields:?}");
-            }
+            log_info!(config, "received: {fields:?}");
 
             #[cfg(feature = "altcha")]
-            if let Err(e) = crate::altcha::post_submit(config, &mut fields) {
+            if config.altcha_config.use_altcha
+                && let Err(e) = crate::altcha::post_submit(config, &mut fields)
+            {
                 request.respond(Response::from_string(&e.2).with_status_code(StatusCode(e.0)))?;
                 return Err(e.into());
             };
 
-            let db_name = fields.remove("db_name").unwrap_or_else(|| config.db.clone());
             if fields.is_empty() {
-                if config.log_info {
-                    println!("[INFO] received no data");
-                }
+                log_info!(config, "received no data");
             } else {
-                insert_sql(&db_name, &fields, config.create_db)?;
+                let db_name = insert_sql(config, &mut fields, config.create_db)?;
 
                 #[cfg(feature = "mail")]
-                if let Some(email) = fields.get("email") {
-                    let name = fields.get("name").cloned().unwrap_or_default();
-                    if let Err(err) = crate::mail::send_mail(config, &name, email, &db_name, &fields) {
-                        eprintln!("[ERR!] mail to {email}: {err}");
-                    }
+                if let Some(email) = fields.get("email")
+                    && let Err(err) = crate::mail::send_mail(config, email, &db_name, &fields)
+                {
+                    log_err!("mail to {email}: {err}");
                 }
 
-                if config.log_info {
-                    println!("[INFO] wrote: {fields:?}");
-                }
+                log_info!(config, "wrote: {fields:?}");
 
                 request.respond(Response::empty(StatusCode(200)))?;
             }
@@ -267,13 +141,15 @@ fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn E
 }
 
 /// Inserts `data` as a row into the `members` table of the database at `db`,
-/// creating the table first if `create_db` is set. Returns the number of rows inserted.
+/// creating the table first if `create_db` is set.
 fn insert_sql(
-    db: &str,
-    data: &HashMap<String, String>,
+    config: &Config,
+    data: &mut HashMap<String, String>,
     create_db: bool,
-) -> Result<usize, rusqlite::Error> {
-    let db = Connection::open(db).unwrap();
+) -> Result<String, rusqlite::Error> {
+    let db_name = data.remove("db_name").unwrap_or_else(|| config.db.clone());
+
+    let db = Connection::open(&db_name).unwrap();
 
     let mut columns = Vec::with_capacity(data.len());
     let mut placeholders = Vec::with_capacity(data.len());
@@ -291,6 +167,7 @@ fn insert_sql(
             columns.join(", ")
         );
         db.execute(&sql, [])?;
+        log_info!(config, "Created db {db_name}");
     }
 
     let sql = format!(
@@ -299,5 +176,8 @@ fn insert_sql(
         placeholders.join(", "),
     );
 
-    db.execute(&sql, params_from_iter(values))
+    let res = db.execute(&sql, params_from_iter(values))?;
+    log_info!(config, "Insert into {db_name}: {res}");
+
+    Ok(db_name)
 }
