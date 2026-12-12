@@ -16,16 +16,16 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 pub struct AltchaConfig {
     pub use_altcha: bool,
-    pub hmac_secret: String,
-    pub hmac_key_secret: String,
+    hmac_secret: String,
+    hmac_key_secret: String,
 }
 
 impl Default for AltchaConfig {
     fn default() -> Self {
         Self {
-            use_altcha: false,
-            hmac_secret: "".to_string(),
-            hmac_key_secret: "".to_string(),
+            use_altcha: true,
+            hmac_secret: String::new(),
+            hmac_key_secret: String::new(),
         }
     }
 }

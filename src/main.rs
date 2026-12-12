@@ -29,6 +29,10 @@ fn main() {
     #[cfg(feature = "altcha")]
     log_info!(config, "Using altcha: {}", config.altcha_config.use_altcha);
     log_info!(config, "Using token: {}", config.use_token);
+    #[cfg(feature = "mail")]
+    for (k, v) in &config.mail_configs {
+        log_info!(config, "Using mail {k}: {}", v.use_mail);
+    }
 
     let server = Server::http(&config.addr).unwrap();
 
@@ -83,6 +87,7 @@ fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn E
             if config.altcha_config.use_altcha {
                 crate::altcha::get_challenge(request, config)?;
             }
+            log_info!(config, "altcha challenge: get");
             Ok(())
         }
         "/submit" => {
@@ -105,12 +110,14 @@ fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn E
             log_info!(config, "received: {fields:?}");
 
             #[cfg(feature = "altcha")]
-            if config.altcha_config.use_altcha
-                && let Err(e) = crate::altcha::post_submit(config, &mut fields)
-            {
-                request.respond(Response::from_string(&e.2).with_status_code(StatusCode(e.0)))?;
-                return Err(e.into());
-            };
+            if config.altcha_config.use_altcha {
+                if let Err(e) = crate::altcha::post_submit(config, &mut fields) {
+                    request
+                        .respond(Response::from_string(&e.2).with_status_code(StatusCode(e.0)))?;
+                    return Err(e.into());
+                };
+                log_info!(config, "altcha challenge: success");
+            }
 
             if fields.is_empty() {
                 log_info!(config, "received no data");

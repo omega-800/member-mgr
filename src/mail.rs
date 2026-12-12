@@ -36,6 +36,7 @@ use crate::Config;
 #[derive(Debug, Deserialize)]
 #[serde(default)]
 pub struct MailConfig {
+    pub use_mail: bool,
     from: String,
     from_name: Option<String>,
     subject: String,
@@ -52,11 +53,12 @@ pub struct MailConfig {
 impl Default for MailConfig {
     fn default() -> Self {
         Self {
+            use_mail: true,
             from: String::new(),
             from_name: None,
             subject: String::new(),
             body_path: String::new(),
-            smtp_host: "asmtp.mail.hostpoint.ch".to_string(),
+            smtp_host: "localhost".to_string(),
             smtp_port: None,
             smtp_username: None,
             smtp_password: None,
