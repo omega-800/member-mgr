@@ -106,8 +106,34 @@ impl MailConfig {
 pub fn replace_placeholders(template: &str, values: &HashMap<String, String>) -> String {
     let mut result = template.to_owned();
 
-    for (key, value) in values {
-        result = result.replace(&format!("{{{{{key}}}}}"), value);
+    #[cfg(feature = "upon")]
+    {
+        let mut engine = upon::Engine::new();
+        if let Ok(()) = engine.add_template("root", template) {
+            use std::collections::BTreeMap;
+
+            use upon::Value;
+
+            if let Ok(r) = engine
+                .template("root")
+                .render_from(&Value::from(
+                    values
+                        .iter()
+                        .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
+                        .collect::<BTreeMap<String, Value>>(),
+                ))
+                .to_string()
+            {
+                result = r;
+            }
+        }
+    }
+
+    #[cfg(not(feature = "upon"))]
+    {
+        for (key, value) in values {
+            result = result.replace(&format!("{{{{{key}}}}}"), value);
+        }
     }
 
     result

@@ -91,7 +91,7 @@ impl Config {
                 .retain(|name, mail| match mail.validate() {
                     Ok(()) => true,
                     Err(err) => {
-                        eprintln!("[WARN!] ignoring mail config {name}: {err}");
+                        eprintln!("[WARN] ignoring mail config {name}: {err}");
                         false
                     }
                 });

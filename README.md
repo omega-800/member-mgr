@@ -134,7 +134,10 @@ mail_configs:
 | `additional_subject`   | subject line of the additional mail                                                                      |                |
 | `additional_body_path` | path to the additional mail's body file                                                                  |                |
 
+### templating
+
 `subject` and the body file support `{{placeholder}}` substitution with the submitted fields, e.g. `{{name}}` or `{{email}}`.
+The `upon` feature enables more complex templating functionality through <https://lib.rs/crates/upon>.
 
 ### additional mail
 
