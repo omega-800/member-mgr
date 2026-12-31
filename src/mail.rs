@@ -31,6 +31,7 @@ use lettre::{
 use serde::Deserialize;
 
 use crate::Config;
+use crate::curtime;
 
 /// Configuration of one named mail setup, deserialized from the `mail_configs` map.
 #[derive(Debug, Deserialize)]

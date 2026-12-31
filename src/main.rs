@@ -11,7 +11,7 @@ use tiny_http::{Request, Response, Server, StatusCode};
 
 #[macro_use]
 mod config;
-use crate::config::{Config, SubmitErr};
+use crate::config::{Config, SubmitErr, curtime};
 
 #[cfg(feature = "altcha")]
 mod altcha;

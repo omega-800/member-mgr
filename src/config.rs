@@ -1,7 +1,10 @@
 #[cfg(feature = "mail")]
 use std::collections::HashMap;
 
-use std::error::Error;
+use std::{
+    error::Error,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use serde::Deserialize;
 
@@ -10,9 +13,25 @@ use crate::altcha::AltchaConfig;
 #[cfg(feature = "mail")]
 use crate::mail::MailConfig;
 
+pub fn curtime() -> String {
+    let Ok(seconds) = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|s| s.as_secs())
+    else {
+        return "".to_string();
+    };
+
+    let seconds_today = seconds % 86_400;
+    let hours = seconds_today / 3_600;
+    let minutes = (seconds_today % 3_600) / 60;
+    let secs = seconds_today % 60;
+
+    format!("{hours:02}:{minutes:02}:{secs:02} UTC")
+}
+
 macro_rules! log_err {
     ($($arg:tt)*) => {
-        eprintln!("[ERR!] {}", format_args!($($arg)*))
+        eprintln!("[{}] [ERR!] {}", curtime(), format_args!($($arg)*))
     };
 }
 
@@ -20,7 +39,7 @@ macro_rules! log_info {
     ($config:expr, $($arg:tt)*) =>  {{
         let config = &$config;
         if config.log_info {
-            println!("[INFO] {}", format_args!($($arg)*))
+            println!("[{}] [INFO] {}", curtime(), format_args!($($arg)*))
         }
     }};
 }
@@ -91,7 +110,7 @@ impl Config {
                 .retain(|name, mail| match mail.validate() {
                     Ok(()) => true,
                     Err(err) => {
-                        eprintln!("[WARN] ignoring mail config {name}: {err}");
+                        eprintln!("[{}] [WARN] ignoring mail config {name}: {err}", curtime());
                         false
                     }
                 });
