@@ -139,6 +139,9 @@ mail:
 `subject` and the body file support `{{placeholder}}` substitution with the submitted fields, e.g. `{{name}}` or `{{email}}`.
 The `upon` feature enables more complex templating functionality through <https://lib.rs/crates/upon>.
 
+If the `ROOT_TEMPLATE` filepath is set, the mail body contents will be inserted 
+into the template wherever `{{body}}` is present.
+
 ### additional mail
 
 Setting `additional_receiver`, `additional_subject`, and `additional_body_path` together adds a second mail that is always sent to the same fixed recipient (e.g. an administrative notification), using the same sender and SMTP settings as the primary mail:
