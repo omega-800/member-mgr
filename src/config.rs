@@ -107,6 +107,15 @@ impl Config {
         #[cfg(feature = "mail")]
         let config = {
             let mut config = config;
+            let default = config.mail_configs.get("default").cloned();
+            for (name, mail) in config.mail_configs.iter_mut() {
+                if name == "default" || !mail.inherit_default {
+                    continue;
+                }
+                if let Some(default) = &default {
+                    mail.inherit_from(default);
+                }
+            }
             config
                 .mail_configs
                 .retain(|name, mail| match mail.validate() {

@@ -20,6 +20,12 @@
 //! `additional_body_path` (must be set together) add a second mail that is always
 //! sent to the same fixed recipient, e.g. an administrative notification. It uses
 //! the same sender and SMTP settings as the primary mail.
+//!
+//! Any key that a db-specific config leaves unset (empty string / `None`, or the
+//! `smtp_host` default `localhost`) is inherited from the `default` config when
+//! `inherit_default` is `true` (the default), so a per-database config only needs
+//! to override the fields that differ. Set `inherit_default: false` on a specific
+//! config to disable inheritance for it.
 
 use std::{collections::HashMap, error::Error, fs};
 
@@ -34,10 +40,13 @@ use crate::Config;
 use crate::curtime;
 
 /// Configuration of one named mail setup, deserialized from the `mail_configs` map.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 #[serde(default)]
 pub struct MailConfig {
     pub use_mail: bool,
+    /// When `true` (default), a db-specific config inherits any unset field from
+    /// the `default` config. Set to `false` to make the config standalone.
+    pub inherit_default: bool,
     from: String,
     from_name: Option<String>,
     subject: String,
@@ -55,6 +64,7 @@ impl Default for MailConfig {
     fn default() -> Self {
         Self {
             use_mail: true,
+            inherit_default: true,
             from: String::new(),
             from_name: None,
             subject: String::new(),
@@ -71,6 +81,45 @@ impl Default for MailConfig {
 }
 
 impl MailConfig {
+    /// Fills in any field that is currently unset (empty string, `None`, or the
+    /// default `smtp_host`) from `default`. `use_mail` and `inherit_default` are
+    /// left untouched.
+    pub fn inherit_from(&mut self, default: &MailConfig) {
+        if self.from.is_empty() {
+            self.from = default.from.clone();
+        }
+        if self.from_name.is_none() {
+            self.from_name = default.from_name.clone();
+        }
+        if self.subject.is_empty() {
+            self.subject = default.subject.clone();
+        }
+        if self.body_path.is_empty() {
+            self.body_path = default.body_path.clone();
+        }
+        if self.smtp_host == "localhost" {
+            self.smtp_host = default.smtp_host.clone();
+        }
+        if self.smtp_port.is_none() {
+            self.smtp_port = default.smtp_port;
+        }
+        if self.smtp_username.is_none() {
+            self.smtp_username = default.smtp_username.clone();
+        }
+        if self.smtp_password.is_none() {
+            self.smtp_password = default.smtp_password.clone();
+        }
+        if self.additional_receiver.is_none() {
+            self.additional_receiver = default.additional_receiver.clone();
+        }
+        if self.additional_subject.is_none() {
+            self.additional_subject = default.additional_subject.clone();
+        }
+        if self.additional_body_path.is_none() {
+            self.additional_body_path = default.additional_body_path.clone();
+        }
+    }
+
     /// Validates the deserialized config.
     ///
     /// # Errors
