@@ -68,11 +68,19 @@ pub struct Config {
 }
 
 impl Config {
-    /// Builds the configuration by layering a config file (if enabled and
-    /// `MEMBER_MGR_CONFIG` is set) under the `MEMBER_MGR_*` environment
-    /// variables over the defaults.
+    /// Builds the configuration by layering the `MEMBER_MGR_*` environment
+    /// variables under the defaults, and then a config file (if enabled and
+    /// `MEMBER_MGR_CONFIG` is set) on top. The config file therefore takes
+    /// precedence; values it does not set fall back to environment variables
+    /// and finally to the defaults in [`Default`].
     pub fn new() -> Self {
         let mut builder = config::Config::builder();
+
+        builder = builder.add_source(
+            config::Environment::with_prefix("MEMBER_MGR")
+                .prefix_separator("_")
+                .separator("__"),
+        );
 
         #[cfg(any(
             feature = "yaml",
@@ -87,12 +95,6 @@ impl Config {
                 builder = builder.add_source(config::File::with_name(&path));
             }
         }
-
-        builder = builder.add_source(
-            config::Environment::with_prefix("MEMBER_MGR")
-                .prefix_separator("_")
-                .separator("__"),
-        );
 
         let config: Self = builder.build().unwrap().try_deserialize().unwrap();
 
