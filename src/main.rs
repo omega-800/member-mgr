@@ -1,9 +1,4 @@
-#![warn(
-     // clippy::all,
-     // clippy::pedantic,
-     // clippy::nursery,
-     clippy::cargo,
- )]
+#![warn(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo)]
 //! A tiny HTTP server that stores member submissions in `SQLite`.
 //!
 //! Submissions are sent as `application/x-www-form-urlencoded` POSTs to

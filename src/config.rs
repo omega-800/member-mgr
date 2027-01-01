@@ -60,9 +60,39 @@ pub struct Config {
   pub create_db: bool,
   pub log_info: bool,
   #[cfg(feature = "altcha")]
+  #[serde(default, deserialize_with = "deserialize_altcha_config")]
   pub altcha: AltchaConfig,
   #[cfg(feature = "mail")]
+  #[serde(default, deserialize_with = "deserialize_mail_configs")]
   pub mail_configs: HashMap<String, MailConfig>,
+}
+
+/// Deserializes `altcha_config`, treating a `null`/empty value as the default
+/// [`AltchaConfig`] instead of erroring.
+#[cfg(feature = "altcha")]
+fn deserialize_altcha_config<'de, D>(deserializer: D)
+                                     -> Result<AltchaConfig, D::Error>
+  where D: serde::Deserializer<'de>
+{
+  let config = Option::<AltchaConfig>::deserialize(deserializer)?;
+  Ok(config.unwrap_or_default())
+}
+
+/// Deserializes `mail_configs`, treating a `null`/empty value for any key as
+/// the default [`MailConfig`] instead of erroring. This lets a YAML file
+/// declare a per-database config as an empty block (e.g. `mail_configs:
+/// {"/data/db.sqlite":}`) and rely on inheritance from the `default` config.
+#[cfg(feature = "mail")]
+fn deserialize_mail_configs<'de, D>(
+  deserializer: D)
+  -> Result<HashMap<String, MailConfig>, D::Error>
+  where D: serde::Deserializer<'de>
+{
+  let entries =
+    HashMap::<String, Option<MailConfig>>::deserialize(deserializer)?;
+  Ok(entries.into_iter()
+            .map(|(name, mail)| (name, mail.unwrap_or_default()))
+            .collect())
 }
 
 impl Config {
@@ -91,6 +121,7 @@ impl Config {
         builder = builder.add_source(config::File::with_name(&path));
       }
     }
+
     #[allow(clippy::unwrap_used)]
     let config: Self =
       builder.build().and_then(config::Config::try_deserialize).unwrap();

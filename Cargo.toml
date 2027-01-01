@@ -4,12 +4,14 @@ description = "server to manage members in an sqlite db through an api endpoint"
 version = "0.1.0"
 edition = "2024"
 keywords = ["member", "manager", "sqlite", "server", "api"]
-authors = ["Georgiy Shevoroshkin"]
+authors = ["Georgiy Shevoroshkin <gshevoroshkin@proton.me>"]
 readme = "README.md"
 repository = "https://www.github.com/omega-800/member-mgr"
-license_file = "LICENSE"
+license-file = "LICENSE"
 categories = ["database", "email", "web-programming::http-server"]
-exclude = ["flake.nix", "flake.lock", "Dockerfile", "docker-compose.yaml", ".dockerignore", ".envrc"]
+exclude = ["flake.nix", "flake.lock", "Dockerfile", "docker-compose.yaml",
+  ".dockerignore", ".envrc", ".github", ".rustfmt.toml", "rustfmt.toml",
+  "rust-toolchain.toml", ".gitignore"]
 
 [dependencies]
 rusqlite = { version = "0.40.2", features = ["bundled"] }

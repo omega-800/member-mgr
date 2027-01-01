@@ -14,6 +14,7 @@ use tiny_http::{Request, Response};
 use crate::{Config, SubmitErr};
 
 #[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct AltchaConfig {
   pub use_altcha: bool,
   hmac_secret: String,

@@ -53,7 +53,7 @@ pub fn insert_sql(config: &Config,
 
   let sql = format!("INSERT INTO members ({}) VALUES ({})",
                     columns.join(", "),
-                    placeholders.join(", "),);
+                    placeholders.join(", "));
 
   let res = db.execute(&sql, params_from_iter(values))?;
   log_info!(config, "Insert into {db_name}: {res}");
