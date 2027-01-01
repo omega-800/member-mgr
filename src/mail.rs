@@ -12,294 +12,292 @@
 //! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__BODY_PATH='./welcome.txt'
 //! ```
 //!
-//! Valid keys: `from` (required), `from_name`, `subject` (required), `body_path`
-//! (required), `smtp_host`, `smtp_port`, `smtp_username` and `smtp_password`
-//! (must be set together).
+//! Valid keys: `from` (required), `from_name`, `subject` (required),
+//! `body_path` (required), `smtp_host`, `smtp_port`, `smtp_username` and
+//! `smtp_password` (must be set together).
 //!
 //! Optionally, `additional_receiver`, `additional_subject` and
-//! `additional_body_path` (must be set together) add a second mail that is always
-//! sent to the same fixed recipient, e.g. an administrative notification. It uses
-//! the same sender and SMTP settings as the primary mail.
+//! `additional_body_path` (must be set together) add a second mail that is
+//! always sent to the same fixed recipient, e.g. an administrative
+//! notification. It uses the same sender and SMTP settings as the primary mail.
 //!
-//! Any key that a db-specific config leaves unset (empty string / `None`, or the
-//! `smtp_host` default `localhost`) is inherited from the `default` config when
-//! `inherit_default` is `true` (the default), so a per-database config only needs
-//! to override the fields that differ. Set `inherit_default: false` on a specific
-//! config to disable inheritance for it.
+//! Any key that a db-specific config leaves unset (empty string / `None`, or
+//! the `smtp_host` default `localhost`) is inherited from the `default` config
+//! when `inherit_default` is `true` (the default), so a per-database config
+//! only needs to override the fields that differ. Set `inherit_default: false`
+//! on a specific config to disable inheritance for it.
 
 use std::{collections::HashMap, error::Error, fs};
 
 use lettre::{
-    Message, SmtpTransport, Transport,
-    message::{Mailbox, header::ContentType},
-    transport::smtp::authentication::Credentials,
+  Message, SmtpTransport, Transport as _,
+  message::{Mailbox, header::ContentType},
+  transport::smtp::authentication::Credentials,
 };
 use serde::Deserialize;
 
-use crate::Config;
-use crate::curtime;
+use crate::{Config, curtime};
 
-/// Configuration of one named mail setup, deserialized from the `mail_configs` map.
+/// Configuration of one named mail setup, deserialized from the `mail_configs`
+/// map.
 #[derive(Debug, Deserialize, Clone)]
 #[serde(default)]
 pub struct MailConfig {
-    pub use_mail: bool,
-    /// When `true` (default), a db-specific config inherits any unset field from
-    /// the `default` config. Set to `false` to make the config standalone.
-    pub inherit_default: bool,
-    from: String,
-    from_name: Option<String>,
-    subject: String,
-    body_path: String,
-    smtp_host: String,
-    smtp_port: Option<u16>,
-    smtp_username: Option<String>,
-    smtp_password: Option<String>,
-    additional_receiver: Option<String>,
-    additional_subject: Option<String>,
-    additional_body_path: Option<String>,
+  pub use_mail: bool,
+  /// When `true` (default), a db-specific config inherits any unset field from
+  /// the `default` config. Set to `false` to make the config standalone.
+  pub inherit_default: bool,
+  from: String,
+  from_name: Option<String>,
+  subject: String,
+  body_path: String,
+  smtp_host: String,
+  smtp_port: Option<u16>,
+  smtp_username: Option<String>,
+  smtp_password: Option<String>,
+  additional_receiver: Option<String>,
+  additional_subject: Option<String>,
+  additional_body_path: Option<String>,
 }
 
 impl Default for MailConfig {
-    fn default() -> Self {
-        Self {
-            use_mail: true,
-            inherit_default: true,
-            from: String::new(),
-            from_name: None,
-            subject: String::new(),
-            body_path: String::new(),
-            smtp_host: "localhost".to_string(),
-            smtp_port: None,
-            smtp_username: None,
-            smtp_password: None,
-            additional_receiver: None,
-            additional_subject: None,
-            additional_body_path: None,
-        }
-    }
+  fn default() -> Self {
+    Self { use_mail: true,
+           inherit_default: true,
+           from: String::new(),
+           from_name: None,
+           subject: String::new(),
+           body_path: String::new(),
+           smtp_host: "localhost".to_owned(),
+           smtp_port: None,
+           smtp_username: None,
+           smtp_password: None,
+           additional_receiver: None,
+           additional_subject: None,
+           additional_body_path: None }
+  }
 }
 
 impl MailConfig {
-    /// Fills in any field that is currently unset (empty string, `None`, or the
-    /// default `smtp_host`) from `default`. `use_mail` and `inherit_default` are
-    /// left untouched.
-    pub fn inherit_from(&mut self, default: &MailConfig) {
-        if self.from.is_empty() {
-            self.from = default.from.clone();
-        }
-        if self.from_name.is_none() {
-            self.from_name = default.from_name.clone();
-        }
-        if self.subject.is_empty() {
-            self.subject = default.subject.clone();
-        }
-        if self.body_path.is_empty() {
-            self.body_path = default.body_path.clone();
-        }
-        if self.smtp_host == "localhost" {
-            self.smtp_host = default.smtp_host.clone();
-        }
-        if self.smtp_port.is_none() {
-            self.smtp_port = default.smtp_port;
-        }
-        if self.smtp_username.is_none() {
-            self.smtp_username = default.smtp_username.clone();
-        }
-        if self.smtp_password.is_none() {
-            self.smtp_password = default.smtp_password.clone();
-        }
-        if self.additional_receiver.is_none() {
-            self.additional_receiver = default.additional_receiver.clone();
-        }
-        if self.additional_subject.is_none() {
-            self.additional_subject = default.additional_subject.clone();
-        }
-        if self.additional_body_path.is_none() {
-            self.additional_body_path = default.additional_body_path.clone();
-        }
+  /// Fills in any field that is currently unset (empty string, `None`, or the
+  /// default `smtp_host`) from `default`. `use_mail` and `inherit_default` are
+  /// left untouched.
+  pub fn inherit_from(&mut self, default: &Self) {
+    if self.from.is_empty() {
+      self.from.clone_from(&default.from);
     }
+    if self.from_name.is_none() {
+      self.from_name.clone_from(&default.from_name);
+    }
+    if self.subject.is_empty() {
+      self.subject.clone_from(&default.subject);
+    }
+    if self.body_path.is_empty() {
+      self.body_path.clone_from(&default.body_path);
+    }
+    if self.smtp_host == "localhost" {
+      self.smtp_host.clone_from(&default.smtp_host);
+    }
+    if self.smtp_port.is_none() {
+      self.smtp_port = default.smtp_port;
+    }
+    if self.smtp_username.is_none() {
+      self.smtp_username.clone_from(&default.smtp_username);
+    }
+    if self.smtp_password.is_none() {
+      self.smtp_password.clone_from(&default.smtp_password);
+    }
+    if self.additional_receiver.is_none() {
+      self.additional_receiver.clone_from(&default.additional_receiver);
+    }
+    if self.additional_subject.is_none() {
+      self.additional_subject.clone_from(&default.additional_subject);
+    }
+    if self.additional_body_path.is_none() {
+      self.additional_body_path.clone_from(&default.additional_body_path);
+    }
+  }
 
-    /// Validates the deserialized config.
-    ///
-    /// # Errors
-    ///
-    /// Fails if a required field (`from`, `subject`, `body_path`) is missing,
-    /// `smtp_port` is not a valid port, `smtp_username`/`smtp_password` are set
-    /// without each other, or the `additional_*` fields are only partially set.
-    pub fn validate(&self) -> Result<(), String> {
-        if self.from.is_empty() {
-            return Err("missing 'from'".to_string());
-        }
-        if self.subject.is_empty() {
-            return Err("missing 'subject'".to_string());
-        }
-        if self.body_path.is_empty() {
-            return Err("missing 'body_path'".to_string());
-        }
-        if self.smtp_username.is_some() != self.smtp_password.is_some() {
-            return Err("smtp_username and smtp_password must be set together".to_string());
-        }
-        if self.additional_receiver.is_some() != self.additional_subject.is_some()
-            || self.additional_receiver.is_some() != self.additional_body_path.is_some()
-        {
-            return Err(
-                "additional_receiver, additional_subject and additional_body_path must be set together"
-                    .to_string(),
-            );
-        }
-        Ok(())
+  /// Validates the deserialized config.
+  ///
+  /// # Errors
+  ///
+  /// Fails if a required field (`from`, `subject`, `body_path`) is missing,
+  /// `smtp_port` is not a valid port, `smtp_username`/`smtp_password` are set
+  /// without each other, or the `additional_*` fields are only partially set.
+  pub fn validate(&self) -> Result<(), String> {
+    if self.from.is_empty() {
+      return Err("missing 'from'".to_owned());
     }
+    if self.subject.is_empty() {
+      return Err("missing 'subject'".to_owned());
+    }
+    if self.body_path.is_empty() {
+      return Err("missing 'body_path'".to_owned());
+    }
+    if self.smtp_username.is_some() != self.smtp_password.is_some() {
+      return Err(
+        "smtp_username and smtp_password must be set together".to_owned(),
+      );
+    }
+    if self.additional_receiver.is_some() != self.additional_subject.is_some()
+       || self.additional_receiver.is_some()
+          != self.additional_body_path.is_some()
+    {
+      return Err("additional_receiver, additional_subject and \
+                  additional_body_path must be set together"
+                                                            .to_owned());
+    }
+    Ok(())
+  }
 }
 
 /// Replaces `{{key}}` placeholders in `template` with the values from `values`.
-pub fn replace_placeholders(
-    template: &str,
-    values: &HashMap<String, String>,
-) -> Result<String, Box<dyn Error>> {
-    #[cfg(feature = "upon")]
-    {
-        use std::collections::BTreeMap;
-        use upon::Value;
+pub fn replace_placeholders(template: &str,
+                            values: &HashMap<String, String>)
+                            -> Result<String, Box<dyn Error>> {
+  #[cfg(feature = "upon")]
+  {
+    use std::collections::BTreeMap;
 
-        let mut engine = upon::Engine::new();
+    use upon::Value;
 
-        engine.add_template("root", template)?;
+    let mut engine = upon::Engine::new();
 
-        Ok(engine
-            .template("root")
-            .render_from(&Value::from(
-                values
-                    .iter()
-                    .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
-                    .collect::<BTreeMap<String, Value>>(),
-            ))
-            .to_string()?)
-    }
+    engine.add_template("root", template)?;
 
-    #[cfg(not(feature = "upon"))]
-    {
-        let mut result = template.to_owned();
-        for (key, value) in values {
-            result = result.replace(&format!("{{{{{key}}}}}"), value);
-        }
-        Ok(result)
-    }
-}
-
-fn build_mailer(mail_config: &MailConfig) -> Result<SmtpTransport, Box<dyn Error>> {
-    let mut mailer = SmtpTransport::relay(&mail_config.smtp_host)?;
-    if let Some(port) = mail_config.smtp_port {
-        mailer = mailer.port(port);
-    }
-    if let (Some(username), Some(password)) =
-        (&mail_config.smtp_username, &mail_config.smtp_password)
-    {
-        mailer = mailer.credentials(Credentials::new(username.clone(), password.clone()));
-    }
-    Ok(mailer.build())
-}
-
-fn build_email(
-    mail_config: &MailConfig,
-    to_name: Option<&str>,
-    to: &str,
-    subject: &str,
-    body: &str,
-) -> Result<Message, Box<dyn Error>> {
-    Ok(Message::builder()
-        .from(Mailbox::new(
-            mail_config.from_name.clone(),
-            mail_config.from.parse()?,
+    Ok(
+      engine
+        .template("root")
+        .render_from(&Value::from(
+          values
+            .iter()
+            .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
+            .collect::<BTreeMap<String, Value>>(),
         ))
-        .to(Mailbox::new(to_name.map(str::to_owned), to.parse()?))
-        .subject(subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(body.to_owned())?)
+        .to_string()?,
+    )
+  }
+
+  #[cfg(not(feature = "upon"))]
+  {
+    let mut result = template.to_owned();
+    for (key, value) in values {
+      result = result.replace(&format!("{{{{{key}}}}}"), value);
+    }
+    Ok(result)
+  }
 }
 
-fn send_one(
-    mailer: &SmtpTransport,
-    mail_config: &MailConfig,
-    to_name: Option<&str>,
-    to: &str,
-    subject: &str,
-    body_path: &str,
-    data: &HashMap<String, String>,
-) -> Result<(), Box<dyn Error>> {
-    let body = fs::read_to_string(body_path)
-        .map_err(|e| format!("failed to read body file {body_path}: {e}"))?;
-    let email = build_email(
-        mail_config,
-        to_name,
-        to,
-        &replace_placeholders(subject, data)?,
-        &replace_placeholders(&body, data)?,
-    )?;
-    mailer.send(&email).map(|_| ()).map_err(Into::into)
+fn build_mailer(mail_config: &MailConfig)
+                -> Result<SmtpTransport, Box<dyn Error>> {
+  let mut mailer = SmtpTransport::relay(&mail_config.smtp_host)?;
+  if let Some(port) = mail_config.smtp_port {
+    mailer = mailer.port(port);
+  }
+  if let (Some(username), Some(password)) =
+    (&mail_config.smtp_username, &mail_config.smtp_password)
+  {
+    mailer =
+      mailer.credentials(Credentials::new(username.clone(), password.clone()));
+  }
+  Ok(mailer.build())
 }
 
-/// Sends a mail to `to` (display name `to_name`) using the mail config matching the
-/// lowercased name of the sqlite database `db` the submission was written to, falling
-/// back to the `default` config.
+fn build_email(mail_config: &MailConfig,
+               to_name: Option<&str>,
+               to: &str,
+               subject: &str,
+               body: &str)
+               -> Result<Message, Box<dyn Error>> {
+  Ok(Message::builder().from(Mailbox::new(mail_config.from_name.clone(),
+                                          mail_config.from.parse()?))
+                       .to(Mailbox::new(to_name.map(str::to_owned),
+                                        to.parse()?))
+                       .subject(subject)
+                       .header(ContentType::TEXT_PLAIN)
+                       .body(body.to_owned())?)
+}
+
+fn send_one(mailer: &SmtpTransport,
+            mail_config: &MailConfig,
+            to_name: Option<&str>,
+            to: &str,
+            subject: &str,
+            body_path: &str,
+            data: &HashMap<String, String>)
+            -> Result<(), Box<dyn Error>> {
+  let body = fs::read_to_string(body_path).map_err(|e| {
+                                            format!("failed to read body file \
+                                                     {body_path}: {e}")
+                                          })?;
+  let email = build_email(mail_config,
+                          to_name,
+                          to,
+                          &replace_placeholders(subject, data)?,
+                          &replace_placeholders(&body, data)?)?;
+  mailer.send(&email).map(|_| ()).map_err(Into::into)
+}
+
+/// Sends a mail to `to` (display name `to_name`) using the mail config matching
+/// the lowercased name of the sqlite database `db` the submission was written
+/// to, falling back to the `default` config.
 ///
 /// If the matching mail config defines `additional_*` fields, a second mail is
-/// always sent to that fixed recipient as well. The subject and body file of each
-/// mail have their `{{placeholder}}`s substituted with the values from `data`.
+/// always sent to that fixed recipient as well. The subject and body file of
+/// each mail have their `{{placeholder}}`s substituted with the values from
+/// `data`.
 ///
 /// # Errors
 ///
-/// Fails if no matching mail config exists, a body file cannot be read, or a mail
-/// cannot be sent over SMTP. Both mails are attempted even if one of them fails.
-pub fn send_mail(
-    config: &Config,
-    to: &str,
-    db: &str,
-    data: &HashMap<String, String>,
-) -> Result<(), Box<dyn Error>> {
-    let mail_config = config
-        .mail_configs
-        .get(&db.to_lowercase())
-        .or_else(|| config.mail_configs.get("default"))
-        .ok_or_else(|| format!("no mail config found for db {db} or for default"))?;
+/// Fails if no matching mail config exists, a body file cannot be read, or a
+/// mail cannot be sent over SMTP. Both mails are attempted even if one of them
+/// fails.
+pub fn send_mail(config: &Config,
+                 to: &str,
+                 db: &str,
+                 data: &HashMap<String, String>)
+                 -> Result<(), Box<dyn Error>> {
+  let mail_config = config.mail_configs
+                          .get(&db.to_lowercase())
+                          .or_else(|| config.mail_configs.get("default"))
+                          .ok_or_else(|| {
+                            format!("no mail config found for db {db} or for \
+                                     default")
+                          })?;
 
-    let mailer = build_mailer(mail_config)?;
+  let mailer = build_mailer(mail_config)?;
 
-    let to_name = data.get("name").cloned().unwrap_or_default();
+  let to_name = data.get("name").cloned().unwrap_or_default();
 
-    let primary = send_one(
-        &mailer,
-        mail_config,
-        (!to_name.is_empty()).then_some(&to_name),
-        to,
-        &mail_config.subject,
-        &mail_config.body_path,
-        data,
-    );
-    log_info!(config, "sent mail to {to}");
+  let primary = send_one(&mailer,
+                         mail_config,
+                         (!to_name.is_empty()).then_some(&to_name),
+                         to,
+                         &mail_config.subject,
+                         &mail_config.body_path,
+                         data);
+  log_info!(config, "sent mail to {to}");
 
-    let additional = match (
-        &mail_config.additional_receiver,
-        &mail_config.additional_subject,
-        &mail_config.additional_body_path,
-    ) {
-        (Some(receiver), Some(subject), Some(body_path)) => {
-            let res = send_one(
-                &mailer,
-                mail_config,
-                None,
-                receiver,
-                subject,
-                body_path,
-                data,
-            );
-            if let Ok(()) = res {
-                log_info!(config, "sent additional mail to {receiver}");
-            }
-            res
-        }
-        _ => Ok(()),
-    };
+  let additional = match (&mail_config.additional_receiver,
+                          &mail_config.additional_subject,
+                          &mail_config.additional_body_path)
+  {
+    (Some(receiver), Some(subject), Some(body_path)) => {
+      let res = send_one(&mailer,
+                         mail_config,
+                         None,
+                         receiver,
+                         subject,
+                         body_path,
+                         data);
+      if matches!(res, Ok(())) {
+        log_info!(config, "sent additional mail to {receiver}");
+      }
+      res
+    }
+    _ => Ok(()),
+  };
 
-    primary.and(additional)
+  primary.and(additional)
 }

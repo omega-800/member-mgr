@@ -47,7 +47,7 @@ curl http://localhost:1234/submit \
 
 ### altcha
 
-Set `MEMBER_MGR_ALTCHA_CONFIG__HMAC_KEY_SECRET`, `MEMBER_MGR_ALTCHA_CONFIG__HMAC_SECRET` and `MEMBER_MGR_ALTCHA_CONFIG__USE_ALTCHA=true` to use altcha PoW. Set the altcha token in the `altchaToken` field.
+Set `MEMBER_MGR_ALTCHA__HMAC_KEY_SECRET`, `MEMBER_MGR_ALTCHA__HMAC_SECRET` and `MEMBER_MGR_ALTCHA__USE_ALTCHA=true` to use altcha PoW. Set the altcha token in the `altchaToken` field.
 
 ```sh
 curl http://localhost:1234/challenge

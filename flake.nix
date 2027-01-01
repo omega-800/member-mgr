@@ -36,12 +36,7 @@
     in
     {
       overlays.default = _: prev: {
-        rustToolchain = prev.rust-bin.stable.latest.default.override {
-          extensions = [
-            "rust-src"
-            "rustfmt"
-          ];
-        };
+        rustToolchain = prev.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
       };
       devShells = eachSystem (pkgs: {
         default = pkgs.mkShellNoCC {
