@@ -6,12 +6,14 @@
 
 use std::{collections::HashMap, error::Error};
 
-use rusqlite::{Connection, params_from_iter};
 use tiny_http::{Request, Response, Server, StatusCode};
 
 #[macro_use]
 mod config;
 use crate::config::{Config, SubmitErr, curtime};
+
+mod sql;
+use crate::sql::insert_sql;
 
 #[cfg(feature = "altcha")]
 mod altcha;
@@ -145,46 +147,4 @@ fn handle_request(mut request: Request, config: &Config) -> Result<(), Box<dyn E
             Err(SubmitErr::new(404, format!("Not Found: {path}"), "Not found".to_string()).into())
         }
     }
-}
-
-/// Inserts `data` as a row into the `members` table of the database at `db`,
-/// creating the table first if `create_db` is set.
-fn insert_sql(
-    config: &Config,
-    data: &mut HashMap<String, String>,
-    create_db: bool,
-) -> Result<String, rusqlite::Error> {
-    let db_name = data.remove("db_name").unwrap_or_else(|| config.db.clone());
-
-    let db = Connection::open(&db_name).unwrap();
-
-    let mut columns = Vec::with_capacity(data.len());
-    let mut placeholders = Vec::with_capacity(data.len());
-    let mut values = Vec::with_capacity(data.len());
-
-    for (index, (key, value)) in data.iter().enumerate() {
-        columns.push(key.as_str());
-        placeholders.push(format!("?{}", index + 1));
-        values.push(value);
-    }
-
-    if create_db {
-        let sql = format!(
-            "CREATE TABLE IF NOT EXISTS members ({})",
-            columns.join(", ")
-        );
-        db.execute(&sql, [])?;
-        log_info!(config, "Created db {db_name}");
-    }
-
-    let sql = format!(
-        "INSERT INTO members ({}) VALUES ({})",
-        columns.join(", "),
-        placeholders.join(", "),
-    );
-
-    let res = db.execute(&sql, params_from_iter(values))?;
-    log_info!(config, "Insert into {db_name}: {res}");
-
-    Ok(db_name)
 }
