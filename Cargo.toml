@@ -29,7 +29,7 @@ lettre = { version = "0.11.23", default-features = false, optional = true, featu
     "rustls-tls",
 ] }
 dotenvy = { version = "0.15", optional = true }
-upon = { version = "0.11.0", optional = true, default-features = false }
+upon = { version = "0.11.0", optional = true, default-features = false, features = [ "functions" ]}
 
 [features]
 default = ["altcha", "mail", "yaml", "upon"]

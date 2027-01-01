@@ -27,7 +27,7 @@
 //! only needs to override the fields that differ. Set `inherit_default: false`
 //! on a specific config to disable inheritance for it.
 
-use std::{collections::HashMap, error::Error, fs};
+use std::{collections::HashMap, error::Error, fmt::Write, fs};
 
 use lettre::{
   Message, SmtpTransport, Transport as _,
@@ -35,6 +35,7 @@ use lettre::{
   transport::smtp::authentication::Credentials,
 };
 use serde::Deserialize;
+use upon::{Engine, Value, fmt};
 
 use crate::{Config, curtime};
 
@@ -152,6 +153,36 @@ impl MailConfig {
   }
 }
 
+fn escape_html(f: &mut fmt::Formatter<'_>, value: &Value) -> fmt::Result {
+  match value {
+    Value::String(s) => {
+      let mut escaped = String::with_capacity(s.len());
+
+      for ch in s.chars() {
+        match ch {
+          '&' => escaped.push_str("&amp;"),
+          '<' => escaped.push_str("&lt;"),
+          '>' => escaped.push_str("&gt;"),
+          '"' => escaped.push_str("&quot;"),
+          '\'' => escaped.push_str("&#x27;"),
+          _ => escaped.push(ch),
+        }
+      }
+      write!(f, "{escaped}")?;
+    }
+    v => fmt::default(f, v)?,
+  }
+  Ok(())
+}
+
+fn escape_ascii(f: &mut fmt::Formatter<'_>, value: &Value) -> fmt::Result {
+  match value {
+    Value::String(s) => write!(f, "{}", s.as_bytes().escape_ascii())?,
+    v => fmt::default(f, v)?,
+  }
+  Ok(())
+}
+
 /// Replaces `{{key}}` placeholders in `template` with the values from `values`.
 pub fn replace_placeholders(template: &str,
                             values: &HashMap<String, String>)
@@ -165,6 +196,30 @@ pub fn replace_placeholders(template: &str,
     let mut engine = upon::Engine::new();
 
     engine.add_template("root", template)?;
+
+    engine.add_formatter("escape_ascii", escape_ascii);
+    engine.add_formatter("escape_html", escape_html);
+    engine.set_default_formatter(&escape_html);
+
+    engine.add_function("lower", str::to_lowercase);
+    engine.add_function("upper", str::to_uppercase);
+    engine.add_function("capitalize", |s: &str| {
+            let mut c = s.chars();
+            c.next().map_or_else(String::new, |f| {
+                      f.to_uppercase().collect::<String>() + c.as_str()
+                    })
+          });
+    engine.add_function("eq", upon::Value::eq);
+    engine.add_function("ne", upon::Value::ne);
+    engine.add_function("abs", i64::abs);
+    engine.add_function("gt", |a: i64, b: i64| a > b);
+    engine.add_function("ge", |a: i64, b: i64| a >= b);
+    engine.add_function("lt", |a: i64, b: i64| a < b);
+    engine.add_function("le", |a: i64, b: i64| a <= b);
+    engine.add_function("add", |a: i64, b: i64| a + b);
+    engine.add_function("sub", |a: i64, b: i64| a - b);
+    engine.add_function("mul", |a: i64, b: i64| a * b);
+    engine.add_function("div", |a: i64, b: i64| a / b);
 
     Ok(
       engine
@@ -259,8 +314,8 @@ pub fn send_mail(config: &Config,
                  data: &HashMap<String, String>)
                  -> Result<(), Box<dyn Error>> {
   let mail_config = config.mail
-                           .get(&db.to_lowercase())
-                           .or_else(|| config.mail.get("default"))
+                          .get(&db.to_lowercase())
+                          .or_else(|| config.mail.get("default"))
                           .ok_or_else(|| {
                             format!("no mail config found for db {db} or for \
                                      default")
