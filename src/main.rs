@@ -34,7 +34,7 @@ fn main() {
   log_info!(config, "Using altcha: {}", config.altcha.use_altcha);
   log_info!(config, "Using token: {}", config.use_token);
   #[cfg(feature = "mail")]
-  for (k, v) in &config.mail_configs {
+  for (k, v) in &config.mail {
     log_info!(config, "Using mail {k}: {}", v.use_mail);
   }
 

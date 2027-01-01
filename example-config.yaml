@@ -1,0 +1,29 @@
+token: supersecret
+use_token: true
+addr: 0.0.0.0:1234
+db: /data/members.db
+create_db: true
+log_info: true
+altcha:
+  use_altcha: true
+  hmac_secret: supersecret
+  hmac_key_secret: supersecret
+mail:
+  default: 
+    use_mail: true
+    from: you@example.com
+    from_name: igrok
+    subject: "Welcome {{name}}"
+    body_path: /data/welcome.txt
+    smtp_host: smtp.example.com
+    smtp_port: 465
+    smtp_username: igrok
+    smtp_password: supersecret
+    additional_receiver: admin@example.com
+    additional_subject: "New member: {{name}}"
+    additional_body_path: /data/admin.txt
+  /data/example.db:
+    inherit_default: true
+    subject: "1337 {{name}}"
+    body_path: /data/example.txt
+    additional_body_path: /data/example-admin.txt

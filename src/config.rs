@@ -49,7 +49,7 @@ macro_rules! log_info {
 /// config file when a file-format feature such as `yaml` or `toml` is enabled),
 /// falling back to the defaults in [`Default`]. Nested values (e.g. the
 /// per-database mail configs) use `__` as the separator, e.g.
-/// `MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM`.
+/// `MEMBER_MGR_MAIL__DEFAULT__FROM`.
 #[derive(Debug, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -64,7 +64,7 @@ pub struct Config {
   pub altcha: AltchaConfig,
   #[cfg(feature = "mail")]
   #[serde(default, deserialize_with = "deserialize_mail_configs")]
-  pub mail_configs: HashMap<String, MailConfig>,
+  pub mail: HashMap<String, MailConfig>,
 }
 
 /// Deserializes `altcha_config`, treating a `null`/empty value as the default
@@ -78,9 +78,9 @@ fn deserialize_altcha_config<'de, D>(deserializer: D)
   Ok(config.unwrap_or_default())
 }
 
-/// Deserializes `mail_configs`, treating a `null`/empty value for any key as
+/// Deserializes `mail`, treating a `null`/empty value for any key as
 /// the default [`MailConfig`] instead of erroring. This lets a YAML file
-/// declare a per-database config as an empty block (e.g. `mail_configs:
+/// declare a per-database config as an empty block (e.g. `mail:
 /// {"/data/db.sqlite":}`) and rely on inheritance from the `default` config.
 #[cfg(feature = "mail")]
 fn deserialize_mail_configs<'de, D>(
@@ -132,8 +132,8 @@ impl Config {
     #[cfg(feature = "mail")]
     let config = {
       let mut config = config;
-      let default = config.mail_configs.get("default").cloned();
-      for (name, mail) in &mut config.mail_configs {
+      let default = config.mail.get("default").cloned();
+      for (name, mail) in &mut config.mail {
         if name == "default" || !mail.inherit_default {
           continue;
         }
@@ -141,7 +141,7 @@ impl Config {
           mail.inherit_from(default);
         }
       }
-      config.mail_configs.retain(|name, mail| match mail.validate() {
+      config.mail.retain(|name, mail| match mail.validate() {
                            Ok(()) => true,
                            Err(err) => {
                              eprintln!("[{}] [WARN] ignoring mail config \
@@ -168,7 +168,7 @@ impl Default for Config {
            #[cfg(feature = "altcha")]
            altcha: AltchaConfig::default(),
            #[cfg(feature = "mail")]
-           mail_configs: HashMap::new() }
+           mail: HashMap::new() }
   }
 }
 

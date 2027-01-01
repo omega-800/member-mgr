@@ -1,7 +1,7 @@
 [package]
 name = "member-mgr"
 description = "server to manage members in an sqlite db through an api endpoint"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 keywords = ["member", "manager", "sqlite", "server", "api"]
 authors = ["Georgiy Shevoroshkin <gshevoroshkin@proton.me>"]
@@ -11,7 +11,7 @@ license-file = "LICENSE"
 categories = ["database", "email", "web-programming::http-server"]
 exclude = ["flake.nix", "flake.lock", "Dockerfile", "docker-compose.yaml",
   ".dockerignore", ".envrc", ".github", ".rustfmt.toml", "rustfmt.toml",
-  "rust-toolchain.toml", ".gitignore"]
+  "rust-toolchain.toml", ".gitignore", "example-config.yaml"]
 
 [dependencies]
 rusqlite = { version = "0.40.2", features = ["bundled"] }

@@ -1,15 +1,15 @@
 //! Sends plain-text mails for submissions containing an `email` field.
 //!
 //! Mailing is configured through the [`config`] crate under the
-//! `mail_configs` key, where each sub-key is either `default` or a lowercased
+//! `mail` key, where each sub-key is either `default` or a lowercased
 //! sqlite database name to override the default for submissions written to
 //! that database. With environment variables, nested values use `__` as the
 //! separator, e.g.:
 //!
 //! ```sh
-//! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM='you@example.com'
-//! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SUBJECT='Welcome {{name}}'
-//! MEMBER_MGR_MAIL_CONFIGS__DEFAULT__BODY_PATH='./welcome.txt'
+//! MEMBER_MGR_MAIL__DEFAULT__FROM='you@example.com'
+//! MEMBER_MGR_MAIL__DEFAULT__SUBJECT='Welcome {{name}}'
+//! MEMBER_MGR_MAIL__DEFAULT__BODY_PATH='./welcome.txt'
 //! ```
 //!
 //! Valid keys: `from` (required), `from_name`, `subject` (required),
@@ -38,7 +38,7 @@ use serde::Deserialize;
 
 use crate::{Config, curtime};
 
-/// Configuration of one named mail setup, deserialized from the `mail_configs`
+/// Configuration of one named mail setup, deserialized from the `mail`
 /// map.
 #[derive(Debug, Deserialize, Clone)]
 #[serde(default)]
@@ -258,9 +258,9 @@ pub fn send_mail(config: &Config,
                  db: &str,
                  data: &HashMap<String, String>)
                  -> Result<(), Box<dyn Error>> {
-  let mail_config = config.mail_configs
-                          .get(&db.to_lowercase())
-                          .or_else(|| config.mail_configs.get("default"))
+  let mail_config = config.mail
+                           .get(&db.to_lowercase())
+                           .or_else(|| config.mail.get("default"))
                           .ok_or_else(|| {
                             format!("no mail config found for db {db} or for \
                                      default")

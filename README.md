@@ -90,7 +90,7 @@ html example:
 
 With the `mail` feature, a mail is sent to the `email` field of every submission. Sending is best-effort: if it fails, the member is still saved and the error is logged.
 
-Mail configs live under the `mail_configs` key. Each sub-key is either `default` or a sqlite db name (lowercased) to override the default config for submissions written to that db.
+Mail configs live under the `mail` key. Each sub-key is either `default` or a sqlite db name (lowercased) to override the default config for submissions written to that db.
 
 Note: for db names like `members.db`, the `.` may not be settable as an env var name in some shells, so set it in a `.env` file (see the `dotenvy` feature), a service manager, or docker's `-e`.
 
@@ -99,11 +99,11 @@ Note: for db names like `members.db`, the `.` may not be settable as an env var 
 Nested keys use `__` as the separator:
 
 ```sh
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__FROM='you@example.com'
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SUBJECT='Welcome {{name}}'
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__BODY_PATH='./welcome.txt'
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_USERNAME='you@example.com'
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_PASSWORD='<app-password>'
+MEMBER_MGR_MAIL__DEFAULT__FROM='you@example.com'
+MEMBER_MGR_MAIL__DEFAULT__SUBJECT='Welcome {{name}}'
+MEMBER_MGR_MAIL__DEFAULT__BODY_PATH='./welcome.txt'
+MEMBER_MGR_MAIL__DEFAULT__SMTP_USERNAME='you@example.com'
+MEMBER_MGR_MAIL__DEFAULT__SMTP_PASSWORD='<app-password>'
 ```
 
 ### from a config file
@@ -111,7 +111,7 @@ MEMBER_MGR_MAIL_CONFIGS__DEFAULT__SMTP_PASSWORD='<app-password>'
 With a file-format feature enabled (e.g. `yaml`), the same thing can be written in a file referenced by `MEMBER_MGR_CONFIG`:
 
 ```yaml
-mail_configs:
+mail:
   default:
     from: you@example.com
     subject: "Welcome {{name}}"
@@ -120,19 +120,19 @@ mail_configs:
     smtp_password: "<app-password>"
 ```
 
-| key                    | description                                                                                              | default        |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- | -------------- |
-| `from`                 | sender address (required)                                                                                |                |
-| `from_name`            | sender display name                                                                                      |                |
-| `subject`              | subject line (required)                                                                                  |                |
-| `body_path`            | path to the mail body file (required)                                                                    |                |
-| `smtp_host`            | SMTP host                                                                                                | smtp.gmail.com |
-| `smtp_port`            | SMTP port                                                                                                | 465            |
-| `smtp_username`        | SMTP username, set together with `smtp_password`                                                         |                |
-| `smtp_password`        | SMTP password, set together with `smtp_username`                                                         |                |
-| `additional_receiver`  | fixed recipient of an additional mail, set together with `additional_subject` and `additional_body_path` |                |
-| `additional_subject`   | subject line of the additional mail                                                                      |                |
-| `additional_body_path` | path to the additional mail's body file                                                                  |                |
+| key                    | description                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `from`                 | sender address (required)                                                                                |
+| `from_name`            | sender display name                                                                                      |
+| `subject`              | subject line (required)                                                                                  |
+| `body_path`            | path to the mail body file (required)                                                                    |
+| `smtp_host`            | SMTP host                                                                                                |
+| `smtp_port`            | SMTP port                                                                                                |
+| `smtp_username`        | SMTP username, set together with `smtp_password`                                                         |
+| `smtp_password`        | SMTP password, set together with `smtp_username`                                                         |
+| `additional_receiver`  | fixed recipient of an additional mail, set together with `additional_subject` and `additional_body_path` |
+| `additional_subject`   | subject line of the additional mail                                                                      |
+| `additional_body_path` | path to the additional mail's body file                                                                  |
 
 ### templating
 
@@ -144,9 +144,9 @@ The `upon` feature enables more complex templating functionality through <https:
 Setting `additional_receiver`, `additional_subject`, and `additional_body_path` together adds a second mail that is always sent to the same fixed recipient (e.g. an administrative notification), using the same sender and SMTP settings as the primary mail:
 
 ```sh
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_RECEIVER='admin@example.com'
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_SUBJECT='New member: {{name}}'
-MEMBER_MGR_MAIL_CONFIGS__DEFAULT__ADDITIONAL_BODY_PATH='./admin.txt'
+MEMBER_MGR_MAIL__DEFAULT__ADDITIONAL_RECEIVER='admin@example.com'
+MEMBER_MGR_MAIL__DEFAULT__ADDITIONAL_SUBJECT='New member: {{name}}'
+MEMBER_MGR_MAIL__DEFAULT__ADDITIONAL_BODY_PATH='./admin.txt'
 ```
 
 ## config
@@ -155,7 +155,7 @@ Configuration is read through the `config` crate from (in order of increasing pr
 
 The default build reads environment variables only. To read a config file, enable the corresponding format feature (`yaml`, `json`, `json5`, `toml`, `ini`, or `ron`) and point `MEMBER_MGR_CONFIG` at the file.
 
-The full config scheme can be found in the `docker-compose.yaml` file.
+The full config scheme can be found in the `docker-compose.yaml` or `example-config.yaml` file.
 
 ## nix
 
