@@ -35,16 +35,20 @@ pub fn insert_sql(config: &Config,
     values.push(value);
   }
 
-  if create_db {
-    let sql =
-      format!("CREATE TABLE IF NOT EXISTS members ({})", columns.join(", "));
-    db.execute(&sql, [])?;
+  if create_db
+     && !db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type \
+                       = 'table' AND name = 'members')",
+                      [],
+                      |row| row.get(0))?
+  {
+    db.execute(&format!("CREATE TABLE IF NOT EXISTS members ({})",
+                        columns.join(", ")),
+               [])?;
     log_info!(config, "Created db {db_name}");
   }
 
-  let existing = existing_columns(&db)?;
-  for column in &columns {
-    if !existing.contains(*column) {
+  if let Ok(existing) = existing_columns(&db) {
+    for column in columns.iter().filter(|c| !existing.contains(**c)) {
       let sql = format!("ALTER TABLE members ADD COLUMN \"{column}\"");
       db.execute(&sql, [])?;
       log_info!(config, "Added column {column} to {db_name}");
@@ -55,8 +59,8 @@ pub fn insert_sql(config: &Config,
                     columns.join(", "),
                     placeholders.join(", "));
 
-  let res = db.execute(&sql, params_from_iter(values))?;
-  log_info!(config, "Insert into {db_name}: {res}");
+  db.execute(&sql, params_from_iter(values))?;
+  log_info!(config, "Insert into {db_name}");
 
   Ok(db_name)
 }

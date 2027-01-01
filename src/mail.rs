@@ -35,7 +35,7 @@ use lettre::{
   transport::smtp::authentication::Credentials,
 };
 use serde::Deserialize;
-use upon::{Engine, Value, fmt};
+use upon::{Value, fmt};
 
 use crate::{Config, curtime};
 
@@ -59,6 +59,7 @@ pub struct MailConfig {
   additional_receiver: Option<String>,
   additional_subject: Option<String>,
   additional_body_path: Option<String>,
+  root_template: Option<String>,
 }
 
 impl Default for MailConfig {
@@ -75,7 +76,8 @@ impl Default for MailConfig {
            smtp_password: None,
            additional_receiver: None,
            additional_subject: None,
-           additional_body_path: None }
+           additional_body_path: None,
+           root_template: None }
   }
 }
 
@@ -116,6 +118,9 @@ impl MailConfig {
     }
     if self.additional_body_path.is_none() {
       self.additional_body_path.clone_from(&default.additional_body_path);
+    }
+    if self.root_template.is_none() {
+      self.root_template.clone_from(&default.root_template);
     }
   }
 
@@ -286,6 +291,15 @@ fn send_one(mailer: &SmtpTransport,
                                             format!("failed to read body file \
                                                      {body_path}: {e}")
                                           })?;
+  let body = replace_placeholders(&body, data)?;
+  let body = if let Some(template) =
+    mail_config.root_template.as_ref().and_then(|f| fs::read_to_string(f).ok())
+  {
+    replace_placeholders(&template,
+                         &HashMap::from([("body".to_string(), body)]))?
+  } else {
+    body
+  };
   let email = build_email(mail_config,
                           to_name,
                           to,

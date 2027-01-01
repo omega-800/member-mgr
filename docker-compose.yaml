@@ -22,6 +22,7 @@ services:
       MEMBER_MGR_MAIL__DEFAULT__FROM_NAME: igrok
       MEMBER_MGR_MAIL__DEFAULT__SUBJECT: "Welcome {{name}}"
       MEMBER_MGR_MAIL__DEFAULT__BODY_PATH: /data/welcome.txt
+      MEMBER_MGR_MAIL__DEFAULT__ROOT_TEMPLATE: /data/template.txt
       MEMBER_MGR_MAIL__DEFAULT__SMTP_HOST: smtp.example.com
       MEMBER_MGR_MAIL__DEFAULT__SMTP_PORT: 465
       MEMBER_MGR_MAIL__DEFAULT__SMTP_USERNAME: igrok

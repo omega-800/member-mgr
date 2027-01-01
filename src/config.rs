@@ -142,14 +142,14 @@ impl Config {
         }
       }
       config.mail.retain(|name, mail| match mail.validate() {
-                           Ok(()) => true,
-                           Err(err) => {
-                             eprintln!("[{}] [WARN] ignoring mail config \
-                                        {name}: {err}",
-                                       curtime());
-                             false
-                           }
-                         });
+                   Ok(()) => true,
+                   Err(err) => {
+                     eprintln!("[{}] [WARN] ignoring mail config {name}: \
+                                {err}",
+                               curtime());
+                     false
+                   }
+                 });
       config
     };
 

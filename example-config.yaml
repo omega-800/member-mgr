@@ -15,6 +15,7 @@ mail:
     from_name: igrok
     subject: "Welcome {{name}}"
     body_path: /data/welcome.txt
+    root_template: /data/template.txt
     smtp_host: smtp.example.com
     smtp_port: 465
     smtp_username: igrok
