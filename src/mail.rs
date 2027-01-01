@@ -153,40 +153,38 @@ impl MailConfig {
 }
 
 /// Replaces `{{key}}` placeholders in `template` with the values from `values`.
-pub fn replace_placeholders(template: &str, values: &HashMap<String, String>) -> String {
-    let mut result = template.to_owned();
-
+pub fn replace_placeholders(
+    template: &str,
+    values: &HashMap<String, String>,
+) -> Result<String, Box<dyn Error>> {
     #[cfg(feature = "upon")]
     {
+        use std::collections::BTreeMap;
+        use upon::Value;
+
         let mut engine = upon::Engine::new();
-        if let Ok(()) = engine.add_template("root", template) {
-            use std::collections::BTreeMap;
 
-            use upon::Value;
+        engine.add_template("root", template)?;
 
-            if let Ok(r) = engine
-                .template("root")
-                .render_from(&Value::from(
-                    values
-                        .iter()
-                        .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
-                        .collect::<BTreeMap<String, Value>>(),
-                ))
-                .to_string()
-            {
-                result = r;
-            }
-        }
+        Ok(engine
+            .template("root")
+            .render_from(&Value::from(
+                values
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
+                    .collect::<BTreeMap<String, Value>>(),
+            ))
+            .to_string()?)
     }
 
     #[cfg(not(feature = "upon"))]
     {
+        let mut result = template.to_owned();
         for (key, value) in values {
             result = result.replace(&format!("{{{{{key}}}}}"), value);
         }
+        Ok(result)
     }
-
-    result
 }
 
 fn build_mailer(mail_config: &MailConfig) -> Result<SmtpTransport, Box<dyn Error>> {
@@ -235,8 +233,8 @@ fn send_one(
         mail_config,
         to_name,
         to,
-        &replace_placeholders(subject, data),
-        &replace_placeholders(&body, data),
+        &replace_placeholders(subject, data)?,
+        &replace_placeholders(&body, data)?,
     )?;
     mailer.send(&email).map(|_| ()).map_err(Into::into)
 }
