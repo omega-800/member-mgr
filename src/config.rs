@@ -26,7 +26,7 @@ pub fn curtime() -> String {
     let minutes = (seconds_today % 3_600) / 60;
     let secs = seconds_today % 60;
 
-    format!("{hours:02}:{minutes:02}:{secs:02} UTC")
+    format!("{hours:02}:{minutes:02}:{secs:02}")
 }
 
 macro_rules! log_err {
