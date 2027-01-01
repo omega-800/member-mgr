@@ -27,7 +27,13 @@
 //! only needs to override the fields that differ. Set `inherit_default: false`
 //! on a specific config to disable inheritance for it.
 
-use std::{collections::HashMap, error::Error, fmt::Write, fs};
+use std::{
+  collections::HashMap,
+  error::Error,
+  fmt::Write,
+  fs,
+  sync::{Arc, LazyLock, Mutex},
+};
 
 use lettre::{
   Message, SmtpTransport, Transport as _,
@@ -188,6 +194,37 @@ fn escape_ascii(f: &mut fmt::Formatter<'_>, value: &Value) -> fmt::Result {
   Ok(())
 }
 
+#[cfg(feature = "upon")]
+static ENGINE: LazyLock<upon::Engine<'static>> = LazyLock::new(|| {
+  let mut engine = upon::Engine::new();
+
+  engine.add_formatter("escape_ascii", escape_ascii);
+  engine.add_formatter("escape_html", escape_html);
+  engine.set_default_formatter(&escape_html);
+
+  engine.add_function("lower", str::to_lowercase);
+  engine.add_function("upper", str::to_uppercase);
+  engine.add_function("capitalize", |s: &str| {
+          let mut c = s.chars();
+          c.next().map_or_else(String::new, |f| {
+                    f.to_uppercase().collect::<String>() + c.as_str()
+                  })
+        });
+  engine.add_function("eq", upon::Value::eq);
+  engine.add_function("ne", upon::Value::ne);
+  engine.add_function("abs", i64::abs);
+  engine.add_function("gt", |a: i64, b: i64| a > b);
+  engine.add_function("ge", |a: i64, b: i64| a >= b);
+  engine.add_function("lt", |a: i64, b: i64| a < b);
+  engine.add_function("le", |a: i64, b: i64| a <= b);
+  engine.add_function("add", |a: i64, b: i64| a + b);
+  engine.add_function("sub", |a: i64, b: i64| a - b);
+  engine.add_function("mul", |a: i64, b: i64| a * b);
+  engine.add_function("div", |a: i64, b: i64| a / b);
+
+  engine
+});
+
 /// Replaces `{{key}}` placeholders in `template` with the values from `values`.
 pub fn replace_placeholders(template: &str,
                             values: &HashMap<String, String>)
@@ -198,38 +235,11 @@ pub fn replace_placeholders(template: &str,
 
     use upon::Value;
 
-    let mut engine = upon::Engine::new();
-
-    engine.add_template("root", template)?;
-
-    engine.add_formatter("escape_ascii", escape_ascii);
-    engine.add_formatter("escape_html", escape_html);
-    engine.set_default_formatter(&escape_html);
-
-    engine.add_function("lower", str::to_lowercase);
-    engine.add_function("upper", str::to_uppercase);
-    engine.add_function("capitalize", |s: &str| {
-            let mut c = s.chars();
-            c.next().map_or_else(String::new, |f| {
-                      f.to_uppercase().collect::<String>() + c.as_str()
-                    })
-          });
-    engine.add_function("eq", upon::Value::eq);
-    engine.add_function("ne", upon::Value::ne);
-    engine.add_function("abs", i64::abs);
-    engine.add_function("gt", |a: i64, b: i64| a > b);
-    engine.add_function("ge", |a: i64, b: i64| a >= b);
-    engine.add_function("lt", |a: i64, b: i64| a < b);
-    engine.add_function("le", |a: i64, b: i64| a <= b);
-    engine.add_function("add", |a: i64, b: i64| a + b);
-    engine.add_function("sub", |a: i64, b: i64| a - b);
-    engine.add_function("mul", |a: i64, b: i64| a * b);
-    engine.add_function("div", |a: i64, b: i64| a / b);
+    let compiled = ENGINE.compile(template)?;
 
     Ok(
-      engine
-        .template("root")
-        .render_from(&Value::from(
+      compiled
+        .render_from(&ENGINE, &Value::from(
           values
             .iter()
             .map(|(k, v)| (k.clone(), Value::from(v.as_str())))
@@ -264,6 +274,27 @@ fn build_mailer(mail_config: &MailConfig)
   Ok(mailer.build())
 }
 
+static MAILERS: LazyLock<Mutex<HashMap<String, Arc<SmtpTransport>>>> =
+  LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn get_mailer(mail_config: &MailConfig)
+              -> Result<Arc<SmtpTransport>, Box<dyn Error>> {
+  let key = format!("{}:{:?}:{:?}",
+                    mail_config.smtp_host,
+                    mail_config.smtp_port,
+                    mail_config.smtp_username);
+
+  let mut mailers =
+    MAILERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+  if let Some(mailer) = mailers.get(&key) {
+    return Ok(Arc::clone(mailer));
+  }
+  let mailer = Arc::new(build_mailer(mail_config)?);
+  mailers.insert(key, Arc::clone(&mailer));
+  drop(mailers);
+  Ok(mailer)
+}
+
 fn build_email(mail_config: &MailConfig,
                to_name: Option<&str>,
                to: &str,
@@ -275,7 +306,7 @@ fn build_email(mail_config: &MailConfig,
                        .to(Mailbox::new(to_name.map(str::to_owned),
                                         to.parse()?))
                        .subject(subject)
-                       .header(ContentType::TEXT_PLAIN)
+                       .header(ContentType::TEXT_HTML)
                        .body(body.to_owned())?)
 }
 
@@ -304,7 +335,7 @@ fn send_one(mailer: &SmtpTransport,
                           to_name,
                           to,
                           &replace_placeholders(subject, data)?,
-                          &replace_placeholders(&body, data)?)?;
+                          &body)?;
   mailer.send(&email).map(|_| ()).map_err(Into::into)
 }
 
@@ -335,7 +366,7 @@ pub fn send_mail(config: &Config,
                                      default")
                           })?;
 
-  let mailer = build_mailer(mail_config)?;
+  let mailer = get_mailer(mail_config)?;
 
   let to_name = data.get("name").cloned().unwrap_or_default();
 

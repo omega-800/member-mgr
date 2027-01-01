@@ -6,7 +6,7 @@
 //! the `mail` feature, a mail is sent for submissions containing an `email`
 //! field.
 
-use std::{collections::HashMap, error::Error};
+use std::{collections::HashMap, error::Error, sync::Arc};
 
 use tiny_http::{Request, Response, Server, StatusCode};
 
@@ -27,7 +27,7 @@ fn main() {
   #[cfg(feature = "dotenvy")]
   dotenvy::dotenv().ok();
 
-  let config = Config::new();
+  let config = Arc::new(Config::new());
 
   log_info!(config, "Listening on {}", config.addr);
   #[cfg(feature = "altcha")]
@@ -50,9 +50,12 @@ fn main() {
       }
     };
 
-    if let Err(e) = handle_request(request, &config) {
-      log_err!("request: {e}");
-    }
+    let config = Arc::clone(&config);
+    std::thread::spawn(move || {
+      if let Err(e) = handle_request(request, &config) {
+        log_err!("request: {e}");
+      }
+    });
   }
 }
 
